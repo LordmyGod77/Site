@@ -277,8 +277,9 @@ document.addEventListener("click",async e=>{
   if(slide){
     const root=slide.closest("[data-media-id]");const x=allListings.find(item=>item.floorplanId===root?.dataset.mediaId);
     if(!x)return;
-    const media=approvedMedia(x);if(media.length<2)return;
-    const n=((mediaSlideIndex.get(x.floorplanId)||0)+Number(slide.dataset.mediaStep)+media.length)%media.length;
+    // Photo arrows must count photos only; videos have a separate playback tab.
+    const photos=approvedMedia(x).filter(m=>m.type==="image");if(photos.length<2)return;
+    const n=((mediaSlideIndex.get(x.floorplanId)||0)+Number(slide.dataset.mediaStep)+photos.length)%photos.length;
     mediaSlideIndex.set(x.floorplanId,n);
     const el=document.createElement("div");el.innerHTML=mediaPanel(x);
     root.replaceWith(el.firstElementChild);
