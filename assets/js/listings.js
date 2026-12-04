@@ -109,46 +109,113 @@ function listingCard(x){
     '<div class="rent">'+SiteUtil.money(x.netEffectiveRent||x.baseRent)+'</div>'+
     (x.specialSummary?'<div class="listing-meta"><strong>Special:</strong> '+u(x.specialSummary)+'</div>':'')+
     '<div class="badges">'+badges.join("")+'</div>'+
-    areaMap(x)+'<button class="ap-media-map-trigger" type="button" data-area-map="'+fid+'">Enlarge approximate area map</button>'+
+    '<div class="ap-map-empty">Approximate area map available on request · exact address private</div><button class="ap-media-map-trigger" type="button" data-area-map="'+fid+'">Enlarge approximate area map</button>'+
     '<div class="listing-actions"><a class="btn secondary" href="'+u(detail)+'">View floorplan</a>'+
     '<button class="btn primary tour-modal-trigger" type="button" data-floorplan-id="'+fid+'">Schedule tour</button>'+
     '<a class="btn secondary" href="../custom-search/?help=assistance">Ask agent</a>'+
     '<button class="btn secondary share-listing" type="button" data-share-url="'+u(detail)+'">Share</button></div></div></article>';
 }
+// Filter once over normalized, indexed fields rather than repeatedly parsing
+// media URLs and prices on every keystroke. Only D1-confirmed fields are indexed.
+let listingIndex=[];
+const normFilter=x=>String(x??"").trim().toLocaleLowerCase("en-US").replace(/\s+/g," ");
+const finiteRent=v=>v==null||v===""?null:Number.isFinite(Number(v))&&Number(v)>0?Number(v):null;
+function rebuildListingIndex(){
+ listingIndex=allListings.map(x=>{
+  const rent=finiteRent(x.netEffectiveRent)??finiteRent(x.baseRent);
+  const bed=x.beds==null||x.beds===""?null:Number(x.beds);
+  const media=approvedMedia(x);
+  return {
+   x,rent,bed:bed!==null&&Number.isFinite(bed)?bed:null,
+   city:normFilter(x.city),type:housingTypeOf(x),
+   searchable:normFilter([x.areaLabel,x.city,x.state,x.zip,SiteUtil.publicLocation(x),
+     SiteUtil.publicListingTitle(x)].filter(Boolean).join(" ")),
+   available:x.availableNow===true,hasVideo:media.some(m=>m.type==="video"),
+   credit:supportYes(x.support,"creditIssuesConsidered"),
+   eviction:supportYes(x.support,"evictionIssuesConsidered"),
+   affordable:housingTypeOf(x)==="Affordable"||x.support?.affordableProgram===true
+  };
+ });
+}
+// An unpopulated optional field is unknown, not false. Keep unsupported
+// filters visibly unavailable until the backend has verified coverage.
+function updateFilterCoverage(){
+ const countType=type=>listingIndex.filter(r=>r.type===type).length;
+ const housing=document.getElementById("housingType");
+ for(const opt of Array.from(housing?.options||[])){
+  if(!opt.value)continue;
+  const n=countType(opt.value);
+  opt.disabled=n===0;
+  opt.textContent=opt.value+(n?" ("+n+")":" (unverified)");
+ }
+ const filters=[
+  ["creditIssues",listingIndex.some(r=>r.credit),"Credit policies"],
+  ["evictionIssues",listingIndex.some(r=>r.eviction),"Eviction policies"],
+  ["affordable",listingIndex.some(r=>r.affordable),"Affordable designation"],
+  ["hasVideo",listingIndex.some(r=>r.hasVideo),"Video tours"]
+ ];
+ const unavailable=[];
+ for(const [id,covered,label] of filters){
+  const control=document.getElementById(id);
+  if(!control)continue;
+  control.disabled=!covered;
+  if(!covered){control.checked=false;unavailable.push(label);}
+  control.closest("label")?.classList.toggle("ap-filter-unverified",!covered);
+ }
+ const note=document.getElementById("filterCoverage");
+ if(note)note.textContent=unavailable.length
+  ? "Not enough verified data to offer these filters yet: "+unavailable.join(", ")+". Ask the locator to confirm a specific property."
+  : "All displayed filters use currently verified listing information.";
+}
 function applyFilters(){
-  const q=document.getElementById("q").value.trim().toLowerCase(),city=document.getElementById("city").value,beds=document.getElementById("beds").value;
-  const max=Number(document.getElementById("maxRent").value||0),type=document.getElementById("housingType").value;
-  const available=document.getElementById("available").checked,affordable=document.getElementById("affordable").checked;
-  const credit=document.getElementById("creditIssues").checked,eviction=document.getElementById("evictionIssues").checked;
-  const requestedFloorplan=new URLSearchParams(location.search).get("floorplan-id")||"";
-  const rows=allListings.filter(x=>{
-    if(requestedFloorplan&&x.floorplanId!==requestedFloorplan)return false;
-    const hay=[x.areaLabel,x.city,x.state,x.zip,SiteUtil.publicListingTitle(x)].filter(Boolean).join(" ").toLowerCase();
-    if(q&&!hay.includes(q))return false;
-    if(city&&String(x.city||"").trim().toLowerCase()!==city.trim().toLowerCase())return false;
-    // Missing bedrooms must never be treated as a studio (Number(null) === 0).
-    const bedroom=x.beds===null||x.beds===undefined||x.beds===""?null:Number(x.beds);
-    if(beds!==""&&(bedroom===null||!Number.isFinite(bedroom)||
-      (beds==="4"?bedroom<4:bedroom!==Number(beds))))return false;
-    // Never represent an unpriced listing as within a renter's rent ceiling.
-    const rentValue=x.netEffectiveRent??x.baseRent;
-    const rent=rentValue===null||rentValue===undefined||rentValue===""?null:Number(rentValue);
-    if(max&&(rent===null||!Number.isFinite(rent)||rent<=0||rent>max))return false;
-    if(available&&!x.availableNow)return false;
-    if(document.getElementById("hasVideo")?.checked&&!approvedMedia(x).some(m=>m.type==="video"))return false;
-    if(type&&housingTypeOf(x)!==type)return false;
-    if(affordable&&housingTypeOf(x)!=="Affordable"&&!x.support?.affordableProgram)return false;
-    if(credit&&!supportYes(x.support,"creditIssuesConsidered"))return false;
-    if(eviction&&!supportYes(x.support,"evictionIssuesConsidered"))return false;
-    return true;
-  });
-  document.getElementById("count").textContent=rows.length+" apartment option"+(rows.length===1?"":"s")+" found"+
-    (max?" · Under $"+max.toLocaleString()+" (unpriced options excluded)":"");
-  const shown=rows.slice(0,visibleLimit);
-  document.getElementById("listingGrid").innerHTML=rows.length?shown.map(listingCard).join(""):
-    '<div class="empty-state">No matches for this combination. A property with unknown policies may still consider you. <a href="../custom-search/?help=assistance">Ask for free assistance.</a></div>';
-  const more=document.getElementById("loadMoreListings");
-  if(more){more.classList.toggle("hidden",shown.length>=rows.length);more.textContent="Show more apartments · "+shown.length+" of "+rows.length;}
+ const q=normFilter(document.getElementById("q").value);
+ const city=normFilter(document.getElementById("city").value);
+ const beds=document.getElementById("beds").value;
+ const maxInput=document.getElementById("maxRent").value;
+ const max=finiteRent(maxInput);
+ const type=document.getElementById("housingType").value;
+ const available=document.getElementById("available").checked;
+ const affordable=document.getElementById("affordable").checked;
+ const credit=document.getElementById("creditIssues").checked;
+ const eviction=document.getElementById("evictionIssues").checked;
+ const hasVideo=document.getElementById("hasVideo")?.checked===true;
+ const pricedOnly=document.getElementById("pricedOnly")?.checked===true;
+ const sort=document.getElementById("sortBy")?.value||"price-asc";
+ const requestedFloorplan=new URLSearchParams(location.search).get("floorplan-id")||"";
+ const matched=listingIndex.filter(r=>{
+  const x=r.x;
+  if(requestedFloorplan&&x.floorplanId!==requestedFloorplan)return false;
+  if(q&&!r.searchable.includes(q))return false;
+  if(city&&r.city!==city)return false;
+  if(beds!==""&&(r.bed===null||(beds==="4"?r.bed<4:r.bed!==Number(beds))))return false;
+  if(max!==null&&(r.rent===null||r.rent>max))return false;
+  if(pricedOnly&&r.rent===null)return false;
+  if(available&&!r.available)return false;
+  if(hasVideo&&!r.hasVideo)return false;
+  if(type&&r.type!==type)return false;
+  if(affordable&&!r.affordable)return false;
+  if(credit&&!r.credit)return false;
+  if(eviction&&!r.eviction)return false;
+  return true;
+ });
+ // Stable ties and unknown rent last. Priced floorplans are immediately useful.
+ matched.sort((a,b)=>{
+  if(sort==="price-desc")return (b.rent!==null)-(a.rent!==null)||(b.rent??-1)-(a.rent??-1);
+  if(sort==="available")return Number(b.available)-Number(a.available)||
+    (a.rent===null)-(b.rent===null)||(a.rent??Infinity)-(b.rent??Infinity);
+  if(sort==="beds")return (b.bed??-1)-(a.bed??-1)||
+    (a.rent===null)-(b.rent===null)||(a.rent??Infinity)-(b.rent??Infinity);
+  return (a.rent===null)-(b.rent===null)||(a.rent??Infinity)-(b.rent??Infinity);
+ });
+ const total=matched.length;
+ const priced=matched.filter(r=>r.rent!==null).length;
+ document.getElementById("count").textContent=total+" approved apartment option"+(total===1?"":"s")+" found · "+
+  priced+" with recent pricing"+(max!==null?" · Up to $"+max.toLocaleString():"");
+ const shown=matched.slice(0,visibleLimit).map(r=>r.x);
+ document.getElementById("listingGrid").innerHTML=total?shown.map(listingCard).join(""):
+  '<div class="empty-state">No verified matches for these filters. Try clearing an optional filter or <a href="../custom-search/?help=assistance">ask for assistance</a> with a property whose policy is still unknown.</div>';
+ const more=document.getElementById("loadMoreListings");
+ if(more){more.classList.toggle("hidden",shown.length>=total);more.textContent="Show more apartments · "+shown.length+" of "+total;}
 }
 async function loadListings(){
   const status=document.getElementById("loadStatus");
@@ -180,7 +247,9 @@ async function loadListings(){
       const data=await ApartmentApi.jsonp("publicSiteListings",{criteria:{availableOnly:false}});
       allListings=(Array.isArray(data.results)?data.results:[]).map(x=>({...x,media:[],images:[],areaLabel:"",__legacyCatalog:true}));
     }
-    const cities=[...new Set(allListings.map(x=>x.city).filter(Boolean))].sort();
+    rebuildListingIndex();
+    updateFilterCoverage();
+    const cities=[...new Set(allListings.map(x=>String(x.city||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     document.getElementById("city").innerHTML='<option value="">All cities</option>'+cities.map(c=>
       '<option value="'+esc()(c)+'">'+esc()(c)+'</option>').join("");
     status.classList.add("hidden");
@@ -263,8 +332,8 @@ document.addEventListener("click",async e=>{
   }
   const reset=e.target.closest("#clearListingFilters");
   if(reset){
-    for(const id of ["q","city","beds","maxRent","housingType"]){const node=document.getElementById(id);if(node)node.value="";}
-    for(const id of ["available","creditIssues","evictionIssues","affordable","hasVideo"]){
+    for(const id of ["q","city","beds","maxRent","housingType","sortBy"]){const node=document.getElementById(id);if(node)node.value=id==="sortBy"?"price-asc":"";}
+    for(const id of ["available","creditIssues","evictionIssues","affordable","hasVideo","pricedOnly"]){
       const node=document.getElementById(id);if(node)node.checked=false;
     }
     visibleLimit=24;applyFilters();return;
@@ -299,9 +368,15 @@ document.addEventListener("click",async e=>{
   if(map){areaDialog(map.dataset.areaMap);return;}
 });
 document.addEventListener("DOMContentLoaded",()=>{
-  ["q","city","beds","maxRent","housingType","available","creditIssues","evictionIssues","affordable","hasVideo"].forEach(id=>{
+  let filterTimer=null;
+  ["q","city","beds","maxRent","housingType","available","creditIssues","evictionIssues","affordable","hasVideo","sortBy","pricedOnly"].forEach(id=>{
     const field=document.getElementById(id);
-    field?.addEventListener(id==="q"||id==="maxRent"?"input":"change",()=>{visibleLimit=24;applyFilters();});
+    field?.addEventListener(id==="q"||id==="maxRent"?"input":"change",()=>{
+      visibleLimit=24;
+      if(filterTimer!==null)clearTimeout(filterTimer);
+      if(id==="q"||id==="maxRent")filterTimer=setTimeout(()=>{filterTimer=null;applyFilters();},120);
+      else applyFilters();
+    });
   });
   mountHelp();
   const params=new URLSearchParams(location.search);
