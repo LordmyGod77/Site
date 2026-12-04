@@ -106,7 +106,8 @@ function listingCard(x){
     '<div class="listing-title"><a href="'+u(detail)+'">'+title+'</a></div>'+
     '<div class="listing-meta">'+label+'</div>'+
     '<div class="listing-meta">'+u(x.beds??"?")+' beds · '+u(x.baths??"?")+' baths'+(x.sqft?' · '+u(x.sqft)+' sq ft':'')+'</div>'+
-    '<div class="rent">'+SiteUtil.money(x.netEffectiveRent||x.baseRent)+'</div>'+
+    '<div class="rent">'+SiteUtil.money(finiteRent(x.netEffectiveRent)??finiteRent(x.baseRent))+'</div>'+
+    (finiteRent(x.netEffectiveRent)===null&&finiteRent(x.baseRent)===null&&finiteRent(x.lastKnownRent)!==null?'<div class="listing-meta"><strong>Last recorded:</strong> '+u(SiteUtil.money(x.lastKnownRent))+(x.lastKnownPriceAsOf&&Number.isFinite(Date.parse(x.lastKnownPriceAsOf))?' · '+u(new Date(x.lastKnownPriceAsOf).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})):'')+' · Verify current pricing</div>':'')+
     (x.specialSummary?'<div class="listing-meta"><strong>Special:</strong> '+u(x.specialSummary)+'</div>':'')+
     '<div class="badges">'+badges.join("")+'</div>'+
     '<div class="ap-map-empty">Approximate area map available on request · exact address private</div><button class="ap-media-map-trigger" type="button" data-area-map="'+fid+'">Enlarge approximate area map</button>'+
@@ -256,7 +257,7 @@ async function loadListings(){
     const notice=document.getElementById("mediaSourceNotice");
     if(notice){
       notice.textContent=mediaApi
-        ?"Photos and videos are approved for public viewing. Rent, availability and eligibility must be reconfirmed; screening and housing-type filters only include verified information."
+        ?"Approved advertising photos/videos: "+allListings.length+" floorplans · "+listingIndex.filter(r=>r.rent!==null).length+" with recent pricing · "+listingIndex.filter(r=>r.rent===null&&finiteRent(r.x.lastKnownRent)!==null).length+" with historical prices (verify) · "+listingIndex.filter(r=>r.hasVideo).length+" with video. Policy filters need separate verification."
         :api
           ?"Only configured, successfully scraped, verified-location listings appear here. Full details require authorization."
           :"Using the existing listing catalog while the verified Cloudflare feed is prepared. Photos await confirmed public-use rights.";
