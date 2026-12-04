@@ -5,6 +5,7 @@
     <label class="filter-field">Bedrooms<select id="beds"><option value="">Any beds</option><option value="0">Studio</option><option value="1">1 bed</option><option value="2">2 beds</option><option value="3">3 beds</option><option value="4">4+ beds</option></select></label>
     <label class="filter-field">Maximum rent<input id="maxRent" type="number" min="0" step="50" placeholder="Any budget"></label>
     <label class="filter-field">Housing type<select id="housingType"><option value="">All housing types</option><option value="Conventional">Conventional</option><option value="Affordable">Affordable</option><option value="55+">55+</option><option value="Student">Student</option></select></label>
+    <label class="filter-field">Sort results<select id="sortBy"><option value="price-asc">Lowest rent first</option><option value="price-desc">Highest rent first</option><option value="available">Available now first</option><option value="beds">Most bedrooms first</option></select></label>
   </div>
   <div class="filter-groups">
     <fieldset class="filter-fieldset"><legend>Second-chance apartment search</legend>
@@ -14,8 +15,8 @@
     </fieldset>
     <fieldset class="filter-fieldset"><legend>Other filters</legend>
       <label class="filter-check"><input id="affordable" type="checkbox"> Affordable housing</label>
-      <label class="filter-check"><input id="available" type="checkbox"> Available now</label><label class="filter-check"><input id="hasVideo" type="checkbox"> Video tour</label>
+      <label class="filter-check"><input id="available" type="checkbox"> Available now</label><label class="filter-check"><input id="pricedOnly" type="checkbox"> Has current pricing</label><label class="filter-check"><input id="hasVideo" type="checkbox"> Video tour</label>
     </fieldset>
   </div>
-  <button id="clearListingFilters" class="btn secondary" type="button">Clear filters</button><p class="search-disclaimer">Housing categories and second-chance policies are shown only when verified. Unknown policies do not mean a property will deny an application. <a href="../custom-search/?help=assistance">Ask me to check an unverified property.</a></p>
+  <p id="filterCoverage" class="ap-entry-notice" aria-live="polite"></p><button id="clearListingFilters" class="btn secondary" type="button">Clear filters</button><p class="search-disclaimer">Housing categories and second-chance policies are shown only when verified. Unknown policies do not mean a property will deny an application. <a href="../custom-search/?help=assistance">Ask me to check an unverified property.</a></p>
 </div><p id="count" class="muted"></p><div id="listingGrid" class="listings-grid"></div><button id="loadMoreListings" class="btn secondary hidden" type="button">Show more apartments</button></main><div data-site-footer></div></body></html>
