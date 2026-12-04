@@ -18,18 +18,18 @@ function areaMap(x,{exact=false}={}){
   const m=exact?x.exactMap:x.areaMap;
   const latitude=Number(m?.latitude),longitude=Number(m?.longitude);
   if(!m||!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180){
-    return '<div class="ap-map-empty">Area map available after location verification. '+esc()(SiteUtil.publicLocation(x))+'</div>';
+    return '<div class="ap-map-empty">Map center is unavailable until location is verified. '+esc()(SiteUtil.publicLocation(x))+'</div>';
   }
-  // Keep the map center coarse; enlarge the anonymous coverage to about 4–5 miles.
-  // A wider viewport plus a diffuse, smaller-looking halo avoids implying an exact boundary.
-  const radiusMiles=exact?1.5:4.5;
-  const frameRadiusMiles=exact?radiusMiles*1.3:radiusMiles*2.3;
+  // Approximate 4-mile coverage centered on the already-coarsened public coordinate.
+  // Neither the original street address nor exact lat/lon is sent to the browser.
+  const radiusMiles=4;
+  const frameRadiusMiles=9; // 18-mile-high map; circle diameter is 8 miles.
   const dlat=frameRadiusMiles/69.0;
   const dlon=frameRadiusMiles/(69*Math.max(0.2,Math.cos(latitude*Math.PI/180)));
   const bbox=[longitude-dlon,latitude-dlat,longitude+dlon,latitude+dlat].map(n=>n.toFixed(5)).join(",");
   const source="https://www.openstreetmap.org/export/embed.html?bbox="+encodeURIComponent(bbox)+"&layer=mapnik";
-  const circle=exact?'<div class="ap-map-pin" aria-label="Exact verified location">📍</div>':'<div class="ap-map-circle" aria-hidden="true"></div>';
-  const caption=exact?"Exact property location · Authorized guest-card access only":"Approximate 4–5-mile area · Exact address private";
+  const circle=exact?'<div class="ap-map-pin" aria-label="Exact verified location">📍</div>':'<div class="ap-map-circle" role="img" aria-label="Approximate four-mile radius, not a property address"></div>';
+  const caption=exact?"Exact property location · Authorized guest-card access only":"Approximate four-mile search area · center generalized for privacy, not a property pin";
   return '<div class="ap-map"><iframe loading="lazy" tabindex="-1" aria-hidden="true" referrerpolicy="no-referrer" title="Area map" src="'+esc()(source)+'"></iframe>'+circle+'<div class="ap-map-caption">'+caption+'</div></div>';
 }
 function approvedMedia(x){
@@ -110,7 +110,7 @@ function listingCard(x){
     (finiteRent(x.netEffectiveRent)===null&&finiteRent(x.baseRent)===null&&finiteRent(x.lastKnownRent)!==null?'<div class="listing-meta"><strong>Last recorded:</strong> '+u(SiteUtil.money(x.lastKnownRent))+(x.lastKnownPriceAsOf&&Number.isFinite(Date.parse(x.lastKnownPriceAsOf))?' · '+u(new Date(x.lastKnownPriceAsOf).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})):'')+' · Verify current pricing</div>':'')+
     (x.specialSummary?'<div class="listing-meta"><strong>Special:</strong> '+u(x.specialSummary)+'</div>':'')+
     '<div class="badges">'+badges.join("")+'</div>'+
-    '<div class="ap-map-empty">Approximate area map available on request · exact address private</div><button class="ap-media-map-trigger" type="button" data-area-map="'+fid+'">Enlarge approximate area map</button>'+
+    '<div class="ap-map-empty">Approximate four-mile area map · exact address private</div><button class="ap-media-map-trigger" type="button" data-area-map="'+fid+'">View four-mile area map</button>'+
     '<div class="listing-actions"><a class="btn secondary" href="'+u(detail)+'">View floorplan</a>'+
     '<button class="btn primary tour-modal-trigger" type="button" data-floorplan-id="'+fid+'">Schedule tour</button>'+
     '<a class="btn secondary" href="../custom-search/?help=assistance">Ask agent</a>'+

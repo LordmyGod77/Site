@@ -117,19 +117,19 @@
 .ap-help-dialog::backdrop{background:#0c223c77}.ap-help-dialog h2{margin-top:0}.ap-help-dialog p{line-height:1.6;color:#475b67}
 .ap-help-dialog .modal-close{float:right}.ap-map{position:relative;height:220px;border-radius:12px;overflow:hidden;border:1px solid #d4dce1;background:#e7f1f1}
 .ap-map iframe{width:100%;height:100%;border:0;filter:none!important;pointer-events:none}
-.ap-map-circle{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:49%;height:54%;border-radius:50%;border:0;box-shadow:0 0 38px 12px #16904b1c;pointer-events:none;background:radial-gradient(ellipse at center,#26a96740 0%,#29996d2e 62%,#29996d05 100%)}
+.ap-map-circle{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);height:44.444%;width:auto;aspect-ratio:1/1;border-radius:50%;border:1.5px solid #c64040;pointer-events:none;background:rgba(222,65,65,.13);box-shadow:none;outline:0}
 .ap-map-caption{position:absolute;bottom:8px;left:8px;right:8px;background:#fffef4ed;border-radius:8px;padding:7px 10px;font-size:11px;color:#214633;font-weight:800}
 .ap-map-empty{display:grid;place-items:center;background:#eef4f1;color:#49636a;font-size:13px;padding:15px;height:220px}
 .ap-media-map-trigger{border:0;background:#eef6f2;color:#136b38;border-radius:8px;font-size:12px;font-weight:800;padding:8px 10px;cursor:pointer}
 .ap-map-dialog{border:0;border-radius:16px;padding:18px;max-width:min(700px,96vw);width:100%;background:#fff}
 .ap-map-dialog::backdrop{background:#102130bb}.ap-map-dialog .ap-map{height:min(490px,65vh)}
-.ap-map-dialog .ap-map-circle{width:49%;height:54%}
+.ap-map-dialog .ap-map-circle{height:44.444%;width:auto;aspect-ratio:1/1}
 .ap-map-pin{position:absolute;top:50%;left:50%;transform:translate(-50%,-100%);font-size:28px;filter:drop-shadow(0 1px 1px white)}
 .ap-entry-notice{font-size:13px;color:#3c6570;line-height:1.5}
 
 .ap-greeting{font-weight:800;color:#147840;font-size:17px;margin:4px 0 14px}
 
-/* Soft ~4-5 mile approximate area preview below each listing. */
+/* Privacy-safe four-mile-area map is shown only when requested. */
 .listing-card .ap-map{height:154px;margin-top:4px}
 .listing-card .ap-map iframe{height:154px}
 .listing-card .ap-map-caption{font-size:10px}
