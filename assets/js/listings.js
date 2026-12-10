@@ -79,11 +79,17 @@ function openVideoDialog(floorplanId,index=0){
     '<video controls preload="metadata" playsinline controlslist="nodownload" '+
     'poster="'+esc()(approvedMedia(x).find(m=>m.type==="image")?.url||"")+'" '+
     'src="'+esc()(videos[chosen].url)+'" aria-label="Approved apartment walkthrough video">Video unavailable</video>'+
-    '<div class="ap-video-dialog-foot"><span>Video '+(chosen+1)+' of '+videos.length+'</span>'+
+    '<div class="ap-video-dialog-foot"><span>Video '+(chosen+1)+' of '+videos.length+'</span><button class="btn secondary ap-video-fullscreen" type="button" aria-label="View approved video fullscreen">Fullscreen</button>'+
     (videos.length>1?'<button type="button" class="btn secondary" data-next-video="'+esc()(floorplanId)+'" data-next-index="'+((chosen+1)%videos.length)+'">Next video</button>':'')+
     '</div>';
   d.querySelector(".modal-close").onclick=()=>d.close();
   const activeVideo=d.querySelector("video");
+  d.querySelector(".ap-video-fullscreen").onclick=()=>{
+    const target=activeVideo.requestFullscreen?activeVideo:d;
+    if(target.requestFullscreen)target.requestFullscreen().catch(()=>{
+      const note=d.querySelector(".ap-video-dialog-foot span");if(note)note.textContent="Fullscreen is unavailable in this browser.";
+    });
+  };
   d.addEventListener("close",()=>{if(activeVideo){activeVideo.pause();activeVideo.removeAttribute("src");activeVideo.load();}},{once:true});
   activeVideo.addEventListener("error",()=>{
     const note=d.querySelector(".ap-video-dialog-foot span");
