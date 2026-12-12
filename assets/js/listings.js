@@ -7,6 +7,8 @@ const mediaSlideIndex=new Map();
 const failedMedia=new Map();
 const esc=()=>SiteUtil.escapeHtml;
 const supportYes=(s,key)=>Boolean(s&&s[key]===true);
+const allowedGuarantors=new Set(["OneApp","TheGuarantors","Leap","Cosign","Liberty Rent","Insurent"]);
+const guarantorNames=x=>Array.isArray(x.support?.guarantorProviders)?[...new Set(x.support.guarantorProviders.filter(v=>allowedGuarantors.has(v)))]:[];
 const imageUrl=url=>{try{const p=new URL(url,location.href);return p.protocol==="https:"||p.origin===location.origin?p.href:"";}catch(_){return "";}};
 function housingTypeOf(x){
   const type=String(x.support?.housingType||"").trim();
@@ -105,7 +107,8 @@ function listingCard(x){
   badges.unshift(type?'<span class="badge housing">'+u(type)+' housing</span>':'<span class="badge unverified">Housing type not verified</span>');
   if(supportYes(x.support,"creditIssuesConsidered"))badges.push('<span class="badge green">Credit concerns considered</span>');
   if(supportYes(x.support,"evictionIssuesConsidered"))badges.push('<span class="badge green">Eviction history considered</span>');
-  if(x.support?.affordableProgram)badges.push('<span class="badge green">Affordable program</span>');
+  if(x.support?.affordableProgram===true)badges.push('<span class="badge green">Community offers affordable housing</span>');
+  for(const provider of guarantorNames(x))badges.push('<span class="badge green">Guarantor: '+u(provider)+'</span>');
   const detail=SiteUtil.listingUrl(x),title=u(SiteUtil.publicListingTitle(x)),fid=u(x.floorplanId||"");
   const label=u(SiteUtil.publicLocation(x));
   return '<article class="listing-card">'+mediaPanel(x)+'<div class="listing-body">'+
@@ -140,7 +143,8 @@ function rebuildListingIndex(){
    available:x.availableNow===true,hasVideo:media.some(m=>m.type==="video"),
    credit:supportYes(x.support,"creditIssuesConsidered"),
    eviction:supportYes(x.support,"evictionIssuesConsidered"),
-   affordable:housingTypeOf(x)==="Affordable"||x.support?.affordableProgram===true
+   affordable:housingTypeOf(x)==="Affordable"||x.support?.affordableProgram===true,
+   guarantor:guarantorNames(x).length>0
   };
  });
 }
@@ -159,6 +163,7 @@ function updateFilterCoverage(){
   ["creditIssues",listingIndex.some(r=>r.credit),"Credit policies"],
   ["evictionIssues",listingIndex.some(r=>r.eviction),"Eviction policies"],
   ["affordable",listingIndex.some(r=>r.affordable),"Affordable designation"],
+  ["guarantor",listingIndex.some(r=>r.guarantor),"Third-party guarantors"],
   ["hasVideo",listingIndex.some(r=>r.hasVideo),"Video tours"]
  ];
  const unavailable=[];
@@ -183,6 +188,7 @@ function applyFilters(){
  const type=document.getElementById("housingType").value;
  const available=document.getElementById("available").checked;
  const affordable=document.getElementById("affordable").checked;
+ const guarantor=document.getElementById("guarantor")?.checked===true;
  const credit=document.getElementById("creditIssues").checked;
  const eviction=document.getElementById("evictionIssues").checked;
  const hasVideo=document.getElementById("hasVideo")?.checked===true;
@@ -201,6 +207,7 @@ function applyFilters(){
   if(hasVideo&&!r.hasVideo)return false;
   if(type&&r.type!==type)return false;
   if(affordable&&!r.affordable)return false;
+  if(guarantor&&!r.guarantor)return false;
   if(credit&&!r.credit)return false;
   if(eviction&&!r.eviction)return false;
   return true;
@@ -301,7 +308,8 @@ const helpCopy={
   housingType:["Housing type","Conventional means standard market-rate housing; Affordable means a verified restricted or assisted program; 55+ and Student indicate specialized housing. Unknown categories are not guessed."],
   creditIssues:["Credit issues","Only shows properties whose willingness to consider credit concerns has been explicitly documented. Consideration never guarantees approval; qualifying criteria and fees still apply."],
   evictionIssues:["Eviction issues","Only shows properties with documented willingness to consider eviction history. Screening varies by circumstances and property. If none appear, ask your locator to verify alternatives."],
-  affordable:["Affordable housing","Filter to units with a verified affordable/income-restricted designation. Specific household-size and income rules must still be confirmed."],
+  affordable:["Affordable housing","Shows communities with documented affordable housing programs. Not every floorplan or unit is necessarily restricted; confirm the specific unit and income limits."],
+  guarantor:["Third-party guarantor","Shows communities with documented participation or manually verified acceptance. Fees, availability and final approval vary."],
   available:["Available now","Show properties reporting current availability. Listings may change before the leasing office confirms a specific unit."]
 };
 function mountHelp(){
@@ -340,7 +348,7 @@ document.addEventListener("click",async e=>{
   const reset=e.target.closest("#clearListingFilters");
   if(reset){
     for(const id of ["q","city","beds","maxRent","housingType","sortBy"]){const node=document.getElementById(id);if(node)node.value=id==="sortBy"?"price-asc":"";}
-    for(const id of ["available","creditIssues","evictionIssues","affordable","hasVideo","pricedOnly"]){
+    for(const id of ["available","creditIssues","evictionIssues","affordable","guarantor","hasVideo","pricedOnly"]){
       const node=document.getElementById(id);if(node)node.checked=false;
     }
     visibleLimit=24;applyFilters();return;
@@ -376,7 +384,7 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("DOMContentLoaded",()=>{
   let filterTimer=null;
-  ["q","city","beds","maxRent","housingType","available","creditIssues","evictionIssues","affordable","hasVideo","sortBy","pricedOnly"].forEach(id=>{
+  ["q","city","beds","maxRent","housingType","available","creditIssues","evictionIssues","affordable","guarantor","hasVideo","sortBy","pricedOnly"].forEach(id=>{
     const field=document.getElementById(id);
     field?.addEventListener(id==="q"||id==="maxRent"?"input":"change",()=>{
       visibleLimit=24;
@@ -388,6 +396,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   mountHelp();
   const params=new URLSearchParams(location.search);
   if(params.get("affordable")==="1")document.getElementById("affordable").checked=true;
+  if(params.get("guarantor")==="1"&&document.getElementById("guarantor"))document.getElementById("guarantor").checked=true;
   if(params.get("secondChance")==="1"){
     const disclaimer=document.querySelector(".search-disclaimer");
     if(disclaimer)disclaimer.prepend("Looking for second-chance options? Use the credit or eviction filters below. ");
