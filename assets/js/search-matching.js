@@ -30,17 +30,18 @@
   const q=norm(area),max=num(maxRent),wanted=num(beds);
   return rows.map(row=>{
    const current=rent(row),bed=num(row.beds),d=distance(center,point(row));
-   const inArea=d!==null?d<=radius:(!center&&q?norm(locationText(row)).includes(q):null);
+   const textMatch=!!q&&norm(locationText(row)).includes(q);
+   const inArea=d!==null?d<=radius:(!center&&q?textMatch:null);
    const outside=d!==null?Math.max(0,d-radius):inArea===false?null:0;
    const over=max&&current!==null?Math.max(0,current-max):null;
    const bedDiff=wanted===null?0:bed===null?null:wanted===4?(bed>=4?0:4-bed):Math.abs(bed-wanted);
    // Prefer current-fit listings, then allow meaningful alternatives instead of a hard empty result.
    const score=(bedDiff===null?6:bedDiff*28)+(max?(over===null?12:Math.min(90,over/20)):0)+
-    (d===null?(inArea===true?0:14):Math.min(150,outside*2.5+d*.15))+(row.availableNow===true?0:3);
+    (d===null?(inArea===true?0:(q&&!textMatch?42:20)):Math.min(150,outside*2.5+d*.15))+(row.availableNow===true?0:3);
    const notes=[];
    if(d!==null&&outside>0)notes.push(Math.max(.1,Math.round(outside*10)/10)+" mi outside preferred radius (approx.)");
    else if(d!==null)notes.push("Within preferred radius (approx.)");
-   else if(center)notes.push("Distance not verified");
+   else if(center)notes.push(q&&!textMatch?"Different catalog area; distance not verified":"Distance not verified");
    else if(q&&inArea===false)notes.push("Outside preferred area");
    if(over>0)notes.push("$"+Math.round(over).toLocaleString("en-US")+" over budget");
    if(current===null)notes.push("Current rent unverified");

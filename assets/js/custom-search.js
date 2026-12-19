@@ -80,7 +80,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   const criteria=requestArea(),items=M.rank(catalog,criteria),out=$("matchResults");out.replaceChildren();
   $("matchStatus").textContent=catalogState==="pending"?"Loading approved listings…":catalogState==="unavailable"?"Live shortlist unavailable right now. You can still request agent assistance.":items.length?"Up to six best available public options, including clearly labeled alternatives.":"There are no approved public listings to preview right now. Request assistance and the agent can search additional properties.";
   for(const item of items){const row=item.row,a=document.createElement("a");a.className="wizard-result";a.href=SiteUtil.listingUrl(row);a.target="_blank";a.rel="noopener";const photo=row.media.find(m=>m.type==="image"&&/^https:\/\//i.test(m.url));if(photo){const img=document.createElement("img");img.src=photo.url;img.alt="Approved apartment photo";img.loading="lazy";a.append(img);}else{const label=document.createElement("span");label.textContent="View plan";a.append(label);}const body=document.createElement("div"),h=document.createElement("h3"),p=document.createElement("p"),note=document.createElement("p");h.textContent=SiteUtil.publicListingTitle(row);p.textContent=(item.rent===null?"Ask for pricing":SiteUtil.money(item.rent))+" · "+SiteUtil.publicLocation(row);note.className="match-note";note.textContent=item.notes.join(" · ");body.append(h,p,note);a.append(body);out.append(a);}
-  $("reviewSummary").textContent="Preferred area: "+val("preferredArea")+" · Up to "+SiteUtil.money(Number(val("maxRent")))+" / month · "+(criteria.beds===null?"Any bedrooms":criteria.beds===0?"Studio":criteria.beds+(criteria.beds===4?"+":"")+" bedrooms")+".";
+  $("reviewSummary").textContent="Preferred area: "+val("preferredArea")+" · Up to "+SiteUtil.money(Number(val("maxRent")))+" / month · "+(criteria.beds===null?"Any bedrooms":criteria.beds===0?"Studio":criteria.beds+(criteria.beds===4?"+":"")+(criteria.beds===1?" bedroom":" bedrooms"))+".";
  }
  async function refreshCapability(){
   if(!capabilityCheck)capabilityCheck=probeCapability();
@@ -108,5 +108,5 @@ document.addEventListener("DOMContentLoaded",()=>{
   finally{submitting=false;form.querySelectorAll("input,select,button").forEach(x=>x.disabled=true);}
  });
  async function pollV2(id){const until=Date.now()+45000;while(Date.now()<until){const result=await ApartmentApi.jsonp("publicCustomSearchStatus",{submissionId:id});if(result?.found)return result;await new Promise(r=>setTimeout(r,1500));}return{status:"Unconfirmed"};}
- capabilityCheck=probeCapability();loadCatalog();
+ capabilityCheck=probeCapability();capabilityCheck.then(c=>{capability=c;if(step<=1){activeSteps=c?[0,1,2,3,4,5,6]:[0,1,5,6];const position=activeSteps.indexOf(step)+1;$("stepProgress").max=activeSteps.length;$("stepProgress").value=position;$("stepLabel").textContent="Step "+position+" of "+activeSteps.length;$("stepPercent").textContent=Math.round(position/activeSteps.length*100)+"% complete";}});loadCatalog();
 });

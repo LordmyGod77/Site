@@ -13,6 +13,7 @@ assert.equal(M.rank(data,{...criteria,radius:1,maxRent:300,beds:4}).length,4);
 assert.deepEqual(M.zipCandidates(data,criteria.center,5),['78701','78702']);
 assert.equal(M.point({...data[0],privacyContract:'legacy'}),null);
 assert.equal(M.point(data[3]),null);
+const different={...row('distant-city',null,null,900,1,'78666'),city:'San Marcos'};assert.equal(M.rank([different,data[0]],{...criteria,area:'Austin'})[0].row.floorplanId,'in');assert.match(M.rank([different],{...criteria,area:'Austin'})[0].notes.join(' '),/Different catalog area/);
 assert.deepEqual(M.rank(data,{...criteria,children:3,conviction:'yes',creditBand:'lt500'}).map(x=>x.row.floorplanId),ranked.map(x=>x.row.floorplanId));
 const headers=['SubmissionID','ReceivedAt','Status','Name','Email','Phone','PreferredArea','MaxRent','Bedrooms','MoveInDate','AssistanceType','SearchAreaJSON','SuggestedFloorplanIDs','OptionalDetailsConsent','OptionalDetailsJSON'];
 const saved=[],sheet={getLastColumn:()=>headers.length,getLastRow:()=>saved.length+1,getRange:(start)=>start===1?{getValues:()=>[headers]}:{createTextFinder:id=>({matchEntireCell:()=>({findNext:()=>saved.some(r=>r[0]===id)})})},appendRow:r=>saved.push(r)};
