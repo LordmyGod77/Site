@@ -155,3 +155,7 @@
 
 /* Videos are sourced exclusively from already-approved R2 media. Fullscreen scales the player, not the stored file. */
 .ap-video-fullscreen{margin-left:auto;white-space:nowrap}@media(max-width:480px){.ap-video-dialog{width:99vw;max-height:96vh}.ap-video-dialog video{max-height:60vh;aspect-ratio:16/9}.ap-video-dialog-foot{flex-wrap:wrap;justify-content:space-between}}
+
+
+/* Inline anonymous map: visible on listing cards; retain full map dialog. */
+.ap-map-unavailable{padding:9px 0;font-size:13px;color:var(--muted)}.listing-card .ap-map{height:180px}.listing-card .ap-map iframe{height:100%}.listing-card .ap-map-caption{font-size:10px;line-height:1.25}
