@@ -3,6 +3,8 @@
 // reviewed Cloudflare public preview API, never raw website scrape URLs.
 let allListings=[];
 let visibleLimit=24;
+let discoveryMode=false,discoveryProfiles=false,discoveryPage=0,discoveryAbort=null,discoveryPending=false,discoveryAreas=[];
+const discovery=()=>window.RenterDiscovery;
 const mediaSlideIndex=new Map();
 const failedMedia=new Map();
 const esc=()=>SiteUtil.escapeHtml;
@@ -53,7 +55,7 @@ function mediaPanel(x){
   const index=Math.min(raw,Math.max(0,photos.length-1));
   const poster=photos[index]?.url||"";
   const view=photos.length
-    ?'<img loading="lazy" decoding="async" src="'+esc()(poster)+'" alt="Approved apartment photo '+(index+1)+'">'
+    ?'<img loading="lazy" decoding="async" src="'+esc()(poster)+'" alt="'+esc()(SiteUtil.publicListingTitle(x))+' · photo '+(index+1)+'">'
     :'<div class="ap-video-placeholder" aria-label="Apartment video tour available"><span aria-hidden="true">▶</span><strong>Video walkthrough available</strong></div>';
   const tabs='<div class="ap-media-tabs" aria-label="Property media">'+
     (photos.length?'<span class="ap-media-tab active">Photos ('+photos.length+')</span>':'')+
@@ -112,7 +114,7 @@ function listingCard(x){
   const detail=SiteUtil.listingUrl(x),title=u(SiteUtil.publicListingTitle(x)),fid=u(x.floorplanId||"");
   const label=u(SiteUtil.publicLocation(x));
   return '<article class="listing-card">'+mediaPanel(x)+'<div class="listing-body">'+
-    '<div class="listing-title"><a href="'+u(detail)+'">'+title+'</a></div>'+
+    '<div class="listing-title"><a data-view-listing="'+fid+'" href="'+u(detail)+'">'+title+'</a></div>'+
     '<div class="listing-meta">'+label+'</div>'+
     '<div class="listing-meta">'+u(x.beds??"?")+' beds · '+u(x.baths??"?")+' baths'+(x.sqft?' · '+u(x.sqft)+' sq ft':'')+'</div>'+
     '<div class="rent">'+SiteUtil.money(finiteRent(x.netEffectiveRent)??finiteRent(x.baseRent))+'</div>'+
@@ -120,9 +122,10 @@ function listingCard(x){
     (x.specialSummary?'<div class="listing-meta"><strong>Special:</strong> '+u(x.specialSummary)+'</div>':'')+
     '<div class="badges">'+badges.join("")+'</div>'+
     areaMap(x)+(x.privacyContract==="anonymous-v1"&&x.areaMap?.latitude!=null&&x.areaMap?.longitude!=null&&Number.isFinite(Number(x.areaMap.latitude))&&Number.isFinite(Number(x.areaMap.longitude))?'<button class="ap-media-map-trigger" type="button" data-area-map="'+fid+'">Enlarge area map</button>':"")+
-    '<div class="listing-actions"><a class="btn secondary" href="'+u(detail)+'">View floorplan</a>'+
+    '<div class="listing-actions"><a class="btn secondary" data-view-listing="'+fid+'" href="'+u(detail)+'">View floorplan</a>'+
     '<button class="btn primary tour-modal-trigger" type="button" data-floorplan-id="'+fid+'">Schedule tour</button>'+
     '<a class="btn secondary" href="../custom-search/?help=assistance">Ask agent</a>'+
+    (discoveryMode&&discovery()?.current()?'<button class="btn secondary" type="button" data-favorite="'+fid+'" aria-pressed="'+String(discovery().current().favorites.includes(x.floorplanId))+'">'+(discovery().current().favorites.includes(x.floorplanId)?'Saved ♥':'Save ♡')+'</button>':'')+
     '<button class="btn secondary share-listing" type="button" data-share-url="'+u(detail)+'">Share</button></div></div></article>';
 }
 // Filter once over normalized, indexed fields rather than repeatedly parsing
@@ -180,6 +183,7 @@ function updateFilterCoverage(){
   : "All displayed filters use currently verified listing information.";
 }
 function applyFilters(){
+ if(discoveryMode){refreshDiscovery(false);return;}
  const q=normFilter(document.getElementById("q").value);
  const city=normFilter(document.getElementById("city").value);
  const beds=document.getElementById("beds").value;
@@ -231,6 +235,40 @@ function applyFilters(){
  const more=document.getElementById("loadMoreListings");
  if(more){more.classList.toggle("hidden",shown.length>=total);more.textContent="Show more apartments · "+shown.length+" of "+total;}
 }
+function discoveryParams(){const field=id=>document.getElementById(id),val=id=>field(id)?.value||"",selected=id=>field(id)?.checked?"1":"";
+ return {q:val("q"),city:val("city"),beds:val("beds"),maxRent:val("maxRent"),housingType:val("housingType"),sort:val("sortBy"),available:selected("available"),affordable:selected("affordable"),guarantor:selected("guarantor"),creditIssues:selected("creditIssues"),evictionIssues:selected("evictionIssues"),hasVideo:selected("hasVideo"),pricedOnly:selected("pricedOnly"),savedOnly:selected("savedOnly"),floorplanId:new URLSearchParams(location.search).get("floorplan-id")||""};
+}
+function updatePreferencePanel(){
+ const box=document.getElementById("discoveryPreferences"),p=discovery().current(),summary=document.getElementById("discoverySummary");
+ box.hidden=!discoveryProfiles;document.getElementById("clearPreferences").hidden=!p;document.getElementById("savedFilterWrap").hidden=!p;
+ document.getElementById("rememberSearch").textContent=p?"Update remembered preferences":"Remember these preferences";
+ summary.textContent=p?"Remembered on this browser · "+[p.preferences.area,p.preferences.beds===null?"":p.preferences.beds+" bedrooms",p.preferences.maxRent?"Up to $"+p.preferences.maxRent:"",p.favorites.length+" saved"].filter(Boolean).join(" · ")+". You can forget this at any time.":"Optional: save your city or ZIP, budget, bedrooms, favorites and viewed listings on this browser for up to 180 days. No application details are included.";
+}
+async function refreshDiscovery(append){
+ if(append&&discoveryPending)return;
+ if(discoveryAbort)discoveryAbort.abort();const controller=new AbortController();discoveryAbort=controller;discoveryPending=true;
+ const status=document.getElementById("loadStatus"),more=document.getElementById("loadMoreListings"),grid=document.getElementById("listingGrid");
+ const page=append?discoveryPage+1:0;if(!append){status.classList.remove("hidden");status.className="status";status.textContent="Finding apartment options…";}more.disabled=true;
+ try{const r=await discovery().listings({...discoveryParams(),page,limit:24},controller.signal);if(controller.signal.aborted)return;
+  const batch=(r.results||[]).filter(x=>x.privacyContract==="anonymous-v1"&&x.scrapeEligibility==="approved-media-v1"&&approvedMedia(x).length);
+  if(append){const known=new Set(allListings.map(x=>x.floorplanId)),fresh=batch.filter(x=>!known.has(x.floorplanId));allListings.push(...fresh);grid.insertAdjacentHTML("beforeend",fresh.map(listingCard).join(""));}else{allListings=batch;grid.innerHTML=batch.length?batch.map(listingCard).join(""):'<div class="empty-state">No results for these filters. Clear a filter or <a href="../custom-search/">ask your locator</a> for more options.</div>';}
+  discoveryPage=page;status.classList.add("hidden");document.getElementById("count").textContent=allListings.length+" apartment options loaded"+(r.hasMore?" · more available":"");more.classList.toggle("hidden",!r.hasMore);more.textContent="Show more apartments";more.disabled=false;
+ }catch(e){if(!controller.signal.aborted){status.className="status bad";status.textContent="Apartment discovery is temporarily unavailable. Change a filter or reload to try again.";more.disabled=false;}}finally{if(discoveryAbort===controller)discoveryPending=false;}
+}
+async function startDiscovery(){
+ const health=await discovery()?.init();if(!health)return false;
+ discoveryMode=true;discoveryProfiles=health.profiles===true;discoveryAreas=await discovery().areas().catch(()=>[]);if(discoveryProfiles)await discovery().profile();
+ const cities=[...new Set(discoveryAreas.map(x=>x.city).filter(Boolean))].sort();document.getElementById("city").innerHTML='<option value="">All cities</option>'+cities.map(c=>'<option value="'+esc()(c)+'">'+esc()(c)+'</option>').join("");
+ document.getElementById("sortBy").value="recommended";
+ for(const opt of document.getElementById("housingType").options)if(opt.value&&opt.value!=="Affordable")opt.disabled=true;
+ for(const id of ["creditIssues","evictionIssues"])document.getElementById(id).disabled=true;
+ document.getElementById("filterCoverage").textContent="Affordable and guarantor filters use documented participation. Credit and eviction policy coverage is not verified.";
+ if(discoveryProfiles)updatePreferencePanel();
+ document.getElementById("rememberSearch").onclick=async()=>{const p=discoveryParams(),status=document.getElementById("discoveryStatus");try{const area=p.city||p.q,centers=discoveryAreas.filter(x=>x.city===area||x.zip===area).map(x=>x.areaMap).filter(Boolean),center=centers.length?{lat:centers.reduce((n,x)=>n+x.latitude,0)/centers.length,lon:centers.reduce((n,x)=>n+x.longitude,0)/centers.length}:null;await discovery().update("remember",{preferences:{area,center,radius:5,beds:p.beds,maxRent:p.maxRent,video:p.hasVideo==="1"}});updatePreferencePanel();status.textContent="Preferences saved.";refreshDiscovery(false);}catch{status.textContent="Could not save preferences. Please try again.";}};
+ document.getElementById("clearPreferences").onclick=async()=>{try{await discovery().reset();document.getElementById("savedOnly").checked=false;updatePreferencePanel();document.getElementById("discoveryStatus").textContent="Preferences cleared.";refreshDiscovery(false);}catch{document.getElementById("discoveryStatus").textContent="Could not confirm deletion. Try again.";}};
+ document.getElementById("savedOnly").onchange=()=>refreshDiscovery(false);
+ await refreshDiscovery(false);return true;
+}
 async function loadListings(){
   const status=document.getElementById("loadStatus");
   const cfg=window.APARTMENT_SITE_CONFIG||{};
@@ -238,6 +276,9 @@ async function loadListings(){
   const api=String(cfg.renterApiUrl||"").replace(/\/+$/,"");
   try{
     status.textContent="Loading apartment options…";
+    if(await startDiscovery())return;
+    document.getElementById("sortBy").value="price-asc";
+    document.querySelector('#sortBy option[value="recommended"]').disabled=true;
     if(mediaApi){
       // Use only the D1/R2 approved-ad catalog. Do not show floorplans with zero approved media.
       const response=await fetch(mediaApi+"/api/public/listing-previews",{mode:"cors",cache:"no-store"});
@@ -337,6 +378,9 @@ document.addEventListener("error",e=>{
   root.replaceWith(replacement.firstElementChild);
 },true);
 document.addEventListener("click",async e=>{
+ const favorite=e.target.closest("[data-favorite]");if(favorite&&discoveryMode&&discovery().current()){favorite.disabled=true;const id=favorite.dataset.favorite;try{const r=await discovery().update("favorite",{floorplanId:id,saved:!discovery().current().favorites.includes(id)});favorite.textContent=r.favorites.includes(id)?"Saved ♥":"Save ♡";favorite.setAttribute("aria-pressed",String(r.favorites.includes(id)));updatePreferencePanel();if(document.getElementById("savedOnly").checked)refreshDiscovery(false);}catch{document.getElementById("discoveryStatus").textContent="Could not update saved apartments.";}finally{favorite.disabled=false;}return;}
+ const viewed=e.target.closest("[data-view-listing]");if(viewed&&discoveryMode&&discovery().current())discovery().update("view",{floorplanId:viewed.dataset.viewListing}).catch(()=>{});
+
   const openVideo=e.target.closest("[data-video-open]");
   if(openVideo){openVideoDialog(openVideo.dataset.videoOpen);return;}
   const nextVideo=e.target.closest("[data-next-video]");
@@ -347,11 +391,11 @@ document.addEventListener("click",async e=>{
   }
   const reset=e.target.closest("#clearListingFilters");
   if(reset){
-    for(const id of ["q","city","beds","maxRent","housingType","sortBy"]){const node=document.getElementById(id);if(node)node.value=id==="sortBy"?"price-asc":"";}
+    for(const id of ["q","city","beds","maxRent","housingType","sortBy"]){const node=document.getElementById(id);if(node)node.value=id==="sortBy"?(discoveryMode?"recommended":"price-asc"):"";}
     for(const id of ["available","creditIssues","evictionIssues","affordable","guarantor","hasVideo","pricedOnly"]){
       const node=document.getElementById(id);if(node)node.checked=false;
     }
-    visibleLimit=24;applyFilters();return;
+    if(discoveryMode)document.getElementById("savedOnly").checked=false;visibleLimit=24;applyFilters();return;
   }
   const tour=e.target.closest(".tour-modal-trigger");
   if(tour){SiteUtil.openTourModal(tour.dataset.floorplanId);return;}
@@ -369,7 +413,7 @@ document.addEventListener("click",async e=>{
     root.replaceWith(el.firstElementChild);
     return;
   }
-  if(e.target.closest("#loadMoreListings")){visibleLimit+=24;applyFilters();return;}
+  if(e.target.closest("#loadMoreListings")){if(discoveryMode){refreshDiscovery(true);return;}visibleLimit+=24;applyFilters();return;}
   const help=e.target.closest("[data-help]");
   if(help){
     const item=helpCopy[help.dataset.help];if(!item)return;
