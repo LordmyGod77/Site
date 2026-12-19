@@ -6098,12 +6098,14 @@ function locatorIsPublicReadAction_(action) {
     "publicSiteFloorplan",
     "publicTourOptions",
     "publicSubmissionStatus",
-    "publicAffordableCheck"
+    "publicAffordableCheck",
+    "publicCustomSearchCapabilities",
+    "publicCustomSearchStatus"
   ].indexOf(String(action || "")) >= 0;
 }
 
 function locatorIsPublicPostAction_(action) {
-  return ["publicSubmitLeadTour"].indexOf(String(action || "")) >= 0;
+  return ["publicSubmitLeadTour","publicSubmitCustomSearchV2"].indexOf(String(action || "")) >= 0;
 }
 
 function locatorPublicRequestFromGet_(parameters) {
@@ -6137,6 +6139,9 @@ function locatorDispatchPublicAction_(action, request) {
     case "publicSubmissionStatus": return locatorPublicSubmissionStatus_(request.submissionId);
     case "publicAffordableCheck": return locatorPublicAffordableCheck_(request);
     case "publicSubmitLeadTour": return locatorPublicSubmitLeadTour_(request);
+    case "publicCustomSearchCapabilities": return locatorCustomSearchCapabilities_();
+    case "publicCustomSearchStatus": return locatorCustomSearchStatus_(request.submissionId);
+    case "publicSubmitCustomSearchV2": return locatorSubmitCustomSearchV2_(request);
     default: throw new Error("Unknown public action.");
   }
 }
@@ -6489,3 +6494,4 @@ function locatorAdminWebAction(apiKey, request) {
     default: throw new Error("Unsupported mobile admin action: "+action);
   }
 }
+
