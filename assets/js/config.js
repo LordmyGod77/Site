@@ -20,5 +20,7 @@ window.APARTMENT_SITE_CONFIG = {
   // Enable only after the separate approved-media Worker is deployed and its health/catalog verified.
   // This controls the public gallery; it does NOT enable unfinished Firebase renter login.
   approvedMediaApiUrl: "https://apartment-platform-public-media.avrey-platform.workers.dev",
+  clientIntakeApiUrl: "https://apartment-platform-client-intake.avrey-platform.workers.dev",
   listingsPageSize: 500
 };
+
