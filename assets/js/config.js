@@ -21,6 +21,7 @@ window.APARTMENT_SITE_CONFIG = {
   // This controls the public gallery; it does NOT enable unfinished Firebase renter login.
   approvedMediaApiUrl: "https://apartment-platform-public-media.avrey-platform.workers.dev",
   clientIntakeApiUrl: "https://apartment-platform-client-intake.avrey-platform.workers.dev",
+  discoveryApiUrl: "https://apartment-platform-discovery.avrey-platform.workers.dev",
   listingsPageSize: 500
 };
 
