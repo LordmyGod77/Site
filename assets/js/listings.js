@@ -17,10 +17,10 @@ function housingTypeOf(x){
   return "";
 }
 function areaMap(x,{exact=false}={}){
-  const m=exact?x.exactMap:x.areaMap;
-  const latitude=Number(m?.latitude),longitude=Number(m?.longitude);
+  const m=exact?x.exactMap:x.privacyContract==="anonymous-v1"?x.areaMap:null;
+  const latitude=m?.latitude==null||m.latitude===''?NaN:Number(m.latitude),longitude=m?.longitude==null||m.longitude===''?NaN:Number(m.longitude);
   if(!m||!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180){
-    return '<div class="ap-map-empty">Map center is unavailable until location is verified. '+esc()(SiteUtil.publicLocation(x))+'</div>';
+    return '<div class="ap-map-unavailable">Approximate location: '+esc()(SiteUtil.publicLocation(x))+'</div>';
   }
   // Approximate 4-mile coverage centered on the already-coarsened public coordinate.
   // Neither the original street address nor exact lat/lon is sent to the browser.
@@ -119,7 +119,7 @@ function listingCard(x){
     (finiteRent(x.netEffectiveRent)===null&&finiteRent(x.baseRent)===null&&finiteRent(x.lastKnownRent)!==null?'<div class="listing-meta"><strong>Last recorded:</strong> '+u(SiteUtil.money(x.lastKnownRent))+(x.lastKnownPriceAsOf&&Number.isFinite(Date.parse(x.lastKnownPriceAsOf))?' · '+u(new Date(x.lastKnownPriceAsOf).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})):'')+' · Verify current pricing</div>':'')+
     (x.specialSummary?'<div class="listing-meta"><strong>Special:</strong> '+u(x.specialSummary)+'</div>':'')+
     '<div class="badges">'+badges.join("")+'</div>'+
-    '<div class="ap-map-empty">Approximate four-mile area map · exact address private</div><button class="ap-media-map-trigger" type="button" data-area-map="'+fid+'">View four-mile area map</button>'+
+    areaMap(x)+(x.privacyContract==="anonymous-v1"&&x.areaMap?.latitude!=null&&x.areaMap?.longitude!=null&&Number.isFinite(Number(x.areaMap.latitude))&&Number.isFinite(Number(x.areaMap.longitude))?'<button class="ap-media-map-trigger" type="button" data-area-map="'+fid+'">Enlarge area map</button>':"")+
     '<div class="listing-actions"><a class="btn secondary" href="'+u(detail)+'">View floorplan</a>'+
     '<button class="btn primary tour-modal-trigger" type="button" data-floorplan-id="'+fid+'">Schedule tour</button>'+
     '<a class="btn secondary" href="../custom-search/?help=assistance">Ask agent</a>'+
