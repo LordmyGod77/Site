@@ -2,7 +2,7 @@
 document.addEventListener("DOMContentLoaded",()=>{
  const $=id=>document.getElementById(id),form=$("customSearchForm"),status=$("customStatus"),steps=[...document.querySelectorAll(".wizard-step")],M=window.SearchMatching;
  const field=name=>form.elements.namedItem(name),val=name=>field(name)?.value||"",choice=name=>form.querySelector('input[name="'+name+'"]:checked')?.value||"",checked=name=>[...form.querySelectorAll('input[name="'+name+'"]:checked')].map(x=>x.value);
- let step=0,catalog=[],catalogState="pending",capability=null,selectedCenter=null,submissionId=null,submitting=false,turnstileMounted=false,capabilityCheck=null,activeSteps=[0,1,2,3,4,5,6],navigating=false;
+ let step=0,catalog=[],catalogState="pending",capability=null,selectedCenter=null,submissionId=null,submitting=false,turnstileWidget=null,turnstileLoading=null,saved=false,frozenRequest=null,capabilityCheck=null,activeSteps=[0,1,2,3,4,5,6],navigating=false;
  const recent=[["lt1","Within 1 year"],["1to2","1–2 years"],["3to4","3–4 years"],["5to6","5–6 years"],["7to9","7–9 years"],["10plus","10+ years"],["unknown","Not sure"]],yesNo=[["no","No"],["yes","Yes"],["unknown","Not sure / prefer not to say"]];
  const amounts=[["none","None"],["lt500","Under $500"],["500to999","$500–$999"],["1000to2499","$1,000–$2,499"],["2500to4999","$2,500–$4,999"],["5000plus","$5,000+"],["unknown","Not sure"]];
  const income=[["none","No income"],["lt1500","Under $1,500"],["1500to2499","$1,500–$2,499"],["2500to3499","$2,500–$3,499"],["3500to4999","$3,500–$4,999"],["5000to7499","$5,000–$7,499"],["7500plus","$7,500+"],["unknown","Not sure / prefer not to say"]];
@@ -39,9 +39,9 @@ document.addEventListener("DOMContentLoaded",()=>{
   if(step===0&&val("phone").replace(/\D/g,"").length<10){field("phone").focus();showStatus("Enter a valid contact phone number.",true);return false;}
   return true;
  }
- function showStep(i){step=Math.max(0,Math.min(steps.length-1,i));steps.forEach((el,j)=>el.hidden=j!==step);const position=activeSteps.indexOf(step)+1;$("stepProgress").max=activeSteps.length;$("stepProgress").value=position;$("stepLabel").textContent="Step "+position+" of "+activeSteps.length;$("stepPercent").textContent=Math.round(position/activeSteps.length*100)+"% complete";$("wizardBack").hidden=step===0;$("wizardNext").hidden=step===steps.length-1;$("wizardSubmit").hidden=step!==steps.length-1;showStatus("");steps[step].querySelector("h2").focus({preventScroll:true});if(step===5)map.render();if(step===6){renderMatches();refreshCapability();if(!turnstileMounted){turnstileMounted=true;SiteUtil.mountTurnstile(form);}}}
+ function showStep(i){step=Math.max(0,Math.min(steps.length-1,i));steps.forEach((el,j)=>el.hidden=j!==step);const position=activeSteps.indexOf(step)+1;$("stepProgress").max=activeSteps.length;$("stepProgress").value=position;$("stepLabel").textContent="Step "+position+" of "+activeSteps.length;$("stepPercent").textContent=Math.round(position/activeSteps.length*100)+"% complete";$("wizardBack").hidden=step===0;$("wizardNext").hidden=step===steps.length-1;$("wizardSubmit").hidden=step!==steps.length-1;showStatus("");steps[step].querySelector("h2").focus({preventScroll:true});if(step===5)map.render();if(step===6){renderMatches();refreshCapability();}}
  async function goNext(){if(navigating||!validStep())return;navigating=true;try{if(step===1){$("wizardNext").disabled=true;showStatus("Checking private intake availability…");capability=await capabilityCheck;activeSteps=capability?[0,1,2,3,4,5,6]:[0,1,5,6];$("wizardNext").disabled=false;}const next=activeSteps[activeSteps.indexOf(step)+1];if(next!==undefined)showStep(next);}finally{navigating=false;}}
- $("wizardBack").onclick=()=>{if(!submitting&&!navigating){const prev=activeSteps[activeSteps.indexOf(step)-1];if(prev!==undefined)showStep(prev);}};$("wizardNext").onclick=goNext;
+ $("wizardBack").onclick=()=>{if(!submitting&&!navigating&&!frozenRequest&&!saved){const prev=activeSteps[activeSteps.indexOf(step)-1];if(prev!==undefined)showStep(prev);}};$("wizardNext").onclick=goNext;
  form.addEventListener("keydown",e=>{if(e.key==="Enter"&&step<steps.length-1&&e.target.matches('input:not([type=radio]):not([type=checkbox]):not([type=range])')){e.preventDefault();goNext();}});
  // Map uses only visible tiles, no geocoding of personal addresses, no geolocation permission.
  const map=(()=>{
@@ -82,31 +82,49 @@ document.addEventListener("DOMContentLoaded",()=>{
   for(const item of items){const row=item.row,a=document.createElement("a");a.className="wizard-result";a.href=SiteUtil.listingUrl(row);a.target="_blank";a.rel="noopener";const photo=row.media.find(m=>m.type==="image"&&/^https:\/\//i.test(m.url));if(photo){const img=document.createElement("img");img.src=photo.url;img.alt="Approved apartment photo";img.loading="lazy";a.append(img);}else{const label=document.createElement("span");label.textContent="View plan";a.append(label);}const body=document.createElement("div"),h=document.createElement("h3"),p=document.createElement("p"),note=document.createElement("p");h.textContent=SiteUtil.publicListingTitle(row);p.textContent=(item.rent===null?"Ask for pricing":SiteUtil.money(item.rent))+" · "+SiteUtil.publicLocation(row);note.className="match-note";note.textContent=item.notes.join(" · ");body.append(h,p,note);a.append(body);out.append(a);}
   $("reviewSummary").textContent="Preferred area: "+val("preferredArea")+" · Up to "+SiteUtil.money(Number(val("maxRent")))+" / month · "+(criteria.beds===null?"Any bedrooms":criteria.beds===0?"Studio":criteria.beds+(criteria.beds===4?"+":"")+(criteria.beds===1?" bedroom":" bedrooms"))+".";
  }
+ const intakeBase=String(window.APARTMENT_SITE_CONFIG?.clientIntakeApiUrl||"").replace(/\/+$/,"");
+ const intakePath=intakeBase+"/api/public/custom-search";
+ async function probeCapability(){
+  if(!intakeBase)return null;
+  try{const res=await fetch(intakePath+"/capabilities",{mode:"cors",cache:"no-store",signal:AbortSignal.timeout(8000)});if(!res.ok)return null;const r=await res.json();return r?.contract==="custom-search-v2"&&r?.secureIntake===true&&typeof r.siteKey==="string"&&r.siteKey?r:null;}catch{return null;}
+ }
+ function securityToken(token){field("turnstileToken").value=token||"";$("wizardSubmit").disabled=!token||submitting||saved||!capability;}
+ async function mountSecurity(){
+  if(turnstileWidget!==null)return;
+  const slot=form.querySelector(".turnstile-slot");
+  if(!turnstileLoading)turnstileLoading=(async()=>{
+   if(!window.turnstile)await new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";script.async=true;script.onload=resolve;script.onerror=reject;document.head.append(script);});
+   if(!window.turnstile)throw Error("Security check unavailable");
+   turnstileWidget=window.turnstile.render(slot,{sitekey:capability.siteKey,action:"custom_search",callback:securityToken,"expired-callback":()=>securityToken(""),"error-callback":()=>{securityToken("");showStatus("Security check unavailable. Reload to try again.",true);}});
+  })();
+  try{await turnstileLoading;}catch{securityToken("");showStatus("Security check unavailable. Reload to try again.",true);turnstileLoading=null;}
+ }
  async function refreshCapability(){
-  if(!capabilityCheck)capabilityCheck=probeCapability();
   $("wizardSubmit").disabled=true;$("secureNotice").textContent="Checking private intake availability…";
-  capability=await capabilityCheck;
-  $("consentDetailsWrap").hidden=!capability;
-  $("secureNotice").textContent=capability?"Your contact and search preferences will be sent privately to your agent. Optional detailed answers are shared only with your consent.":"Private detailed intake is not connected yet, so the screening steps were skipped. You can request help using basic contact and apartment preferences. The agent can discuss screening and your approximate search area privately.";
-  $("wizardSubmit").disabled=false;
+  capability=await (capabilityCheck||probeCapability());
+  $("consentDetailsWrap").hidden=!capability||!activeSteps.includes(2);
+  $("secureNotice").textContent=capability?"Your contact and search preferences will be saved privately for your agent. Optional detailed answers are shared only with your consent.":"Private request intake is temporarily unavailable. You can preview listings, but the form cannot be submitted. Please contact the agent directly or reload later.";
+  if(capability){await mountSecurity();securityToken(val("turnstileToken"));}
  }
  const age=k=>choice(k+"Age")||"unknown";
- async function probeCapability(){try{const r=await ApartmentApi.jsonp("publicCustomSearchCapabilities");return r?.contract==="custom-search-v2"&&r?.secureIntake===true?r:null;}catch(_){return null;}}
  function details(){const total=choice("occupants"),adults=Number(choice("adults")||1);return {household:{occupants:total,adults,children:total==="9plus"?null:Math.max(0,Number(total)-adults)},income:{self:choice("incomeSelf"),others:adults>1?choice("incomeOthers"):""},rental:Object.fromEntries(Object.keys(rentalLabels).map(k=>[k,{answer:choice(k),age:choice(k)==="yes"?age(k):"",...(k==="propertyDebt"&&choice(k)==="yes"?{amount:choice("debtAmount")}: {})}])),creditBand:choice("creditBand"),conviction:{answer:choice("conviction"),types:choice("conviction")==="yes"?checked("crimeType"):[],age:choice("conviction")==="yes"?choice("crimeAge"):""},workArea:val("workArea").trim(),currentArea:val("currentArea").trim()};}
  form.noValidate=true;form.addEventListener("submit",async e=>{
-  e.preventDefault();if(step!==steps.length-1||submitting||submissionId)return;
+  e.preventDefault();if(step!==steps.length-1||submitting||saved||!capability)return;
   if(!val("turnstileToken")){showStatus("Complete the security check first.",true);return;}
-  const criteria=requestArea(),consent=!!capability&&field("shareDetails").checked;
-  submissionId="SEARCH-"+crypto.randomUUID();submitting=true;$("wizardSubmit").disabled=true;$("wizardBack").disabled=true;
-  const req={action:capability?"publicSubmitCustomSearchV2":"publicSubmitCustomSearch",submissionId,turnstileToken:val("turnstileToken"),submittedAt:Number(val("submittedAt")),website:val("website"),lead:{firstName:val("firstName").trim(),lastName:val("lastName").trim(),email:val("email").trim(),phone:val("phone").trim()},preferredArea:val("preferredArea").trim(),maxRent:criteria.maxRent,beds:criteria.beds,moveInDate:val("moveInDate"),incomeRange:"",assistanceType:val("assistanceType"),screeningFlags:[]};
-  if(capability){req.searchArea={center:criteria.center,radiusMiles:criteria.radius,zipCodes:criteria.zipCodes};req.shareDetails=consent;req.details=consent?details():null;req.suggestedFloorplanIds=M.rank(catalog,criteria).map(x=>String(x.row.floorplanId));}
-  try{showStatus("Submitting your request…");await ApartmentApi.postForm(req);const result=capability?await pollV2(submissionId):await ApartmentApi.pollSubmission(submissionId,{timeoutMs:45000});
-   if(result.status==="Completed")showStatus("Your shortlist request has been recorded. Check your email for any follow-up.");
-   else if(result.status==="NeedsFollowUp"||result.status==="Received")showStatus("Your request was recorded. The agent can review your search and discuss options with you.");
-   else showStatus("We could not confirm this request. Your shortlist remains above. Contact the agent before submitting again.",true);
-  }catch(err){showStatus("We could not confirm delivery. Please contact the agent before submitting again.",true);}
-  finally{submitting=false;form.querySelectorAll("input,select,button").forEach(x=>x.disabled=true);}
+  const criteria=requestArea(),consent=activeSteps.includes(2)&&field("shareDetails").checked;
+  if(!frozenRequest){
+   submissionId="SEARCH-"+crypto.randomUUID();
+   frozenRequest={submissionId,website:val("website"),lead:{firstName:val("firstName").trim(),lastName:val("lastName").trim(),email:val("email").trim(),phone:val("phone").trim()},preferredArea:val("preferredArea").trim(),maxRent:criteria.maxRent,beds:criteria.beds,moveInDate:val("moveInDate"),assistanceType:val("assistanceType"),searchArea:{center:criteria.center,radiusMiles:criteria.radius,zipCodes:criteria.zipCodes},shareDetails:consent,details:consent?details():null,suggestedFloorplanIds:M.rank(catalog,criteria).map(x=>String(x.row.floorplanId))};
+  }
+  submitting=true;$("wizardSubmit").disabled=true;$("wizardBack").disabled=true;field("shareDetails").disabled=true;
+  try{
+   showStatus("Saving your request…");
+   const response=await fetch(intakePath,{method:"POST",mode:"cors",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({...frozenRequest,turnstileToken:val("turnstileToken")}),signal:AbortSignal.timeout(20000)});
+   const result=await response.json();
+   if(!response.ok||result.received!==true||result.submissionId!==submissionId||result.status!=="NeedsFollowUp")throw Error("Not confirmed");
+   saved=true;showStatus("Your apartment search request has been saved. Your agent can review your search and contact you.");form.querySelectorAll("input,select,button").forEach(x=>x.disabled=true);
+  }catch{showStatus("We could not confirm your request was saved. Complete the security check and retry this same request, or contact the agent directly.",true);securityToken("");if(turnstileWidget!==null)window.turnstile.reset(turnstileWidget);}
+  finally{submitting=false;if(!saved)securityToken(val("turnstileToken"));}
  });
- async function pollV2(id){const until=Date.now()+45000;while(Date.now()<until){const result=await ApartmentApi.jsonp("publicCustomSearchStatus",{submissionId:id});if(result?.found)return result;await new Promise(r=>setTimeout(r,1500));}return{status:"Unconfirmed"};}
  capabilityCheck=probeCapability();capabilityCheck.then(c=>{capability=c;if(step<=1){activeSteps=c?[0,1,2,3,4,5,6]:[0,1,5,6];const position=activeSteps.indexOf(step)+1;$("stepProgress").max=activeSteps.length;$("stepProgress").value=position;$("stepLabel").textContent="Step "+position+" of "+activeSteps.length;$("stepPercent").textContent=Math.round(position/activeSteps.length*100)+"% complete";}});loadCatalog();
 });
