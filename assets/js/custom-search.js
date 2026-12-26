@@ -120,7 +120,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   const criteria=requestArea(),consent=activeSteps.includes(2)&&field("shareDetails").checked;
   if(!frozenRequest){
    submissionId="SEARCH-"+crypto.randomUUID();
-   frozenRequest={submissionId,website:val("website"),lead:{firstName:val("firstName").trim(),lastName:val("lastName").trim(),email:val("email").trim(),phone:val("phone").trim()},preferredArea:val("preferredArea").trim(),maxRent:criteria.maxRent,beds:criteria.beds,moveInDate:val("moveInDate"),assistanceType:val("assistanceType"),searchArea:{center:criteria.center,radiusMiles:criteria.radius,zipCodes:criteria.zipCodes},shareDetails:consent,details:consent?details():null,suggestedFloorplanIds:rankedItems.map(x=>String(x.row.floorplanId))};
+   frozenRequest={...(SiteUtil.attribution?.()||{}),submissionId,website:val("website"),lead:{firstName:val("firstName").trim(),lastName:val("lastName").trim(),email:val("email").trim(),phone:val("phone").trim()},preferredArea:val("preferredArea").trim(),maxRent:criteria.maxRent,beds:criteria.beds,moveInDate:val("moveInDate"),assistanceType:val("assistanceType"),searchArea:{center:criteria.center,radiusMiles:criteria.radius,zipCodes:criteria.zipCodes},shareDetails:consent,details:consent?details():null,suggestedFloorplanIds:rankedItems.map(x=>String(x.row.floorplanId))};
   }
   submitting=true;$("wizardSubmit").disabled=true;$("wizardBack").disabled=true;field("shareDetails").disabled=true;
   try{
@@ -134,3 +134,4 @@ document.addEventListener("DOMContentLoaded",()=>{
  });
  capabilityCheck=probeCapability();capabilityCheck.then(c=>{capability=c;if(step<=1){activeSteps=c?[0,1,2,3,4,5,6]:[0,1,5,6];const position=activeSteps.indexOf(step)+1;$("stepProgress").max=activeSteps.length;$("stepProgress").value=position;$("stepLabel").textContent="Step "+position+" of "+activeSteps.length;$("stepPercent").textContent=Math.round(position/activeSteps.length*100)+"% complete";}});loadCatalog();
 });
+
