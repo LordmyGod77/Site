@@ -22,7 +22,7 @@ document.addEventListener("DOMContentLoaded",async()=>{
  form.addEventListener("submit",async e=>{
   e.preventDefault();if(!enabled||inFlight||receipt)return;
   if(!form.turnstileToken.value||!form.contactConsent.checked){say("Complete the security check and tour-contact authorization.",true);return;}
-  if(!request)request={...SiteUtil.attribution(),submissionId:"WEB-"+crypto.randomUUID(),website:form.website.value,contactConsent:true,floorplanId:id,lead:{firstName:form.firstName.value.trim(),lastName:form.lastName.value.trim(),email:form.email.value.trim(),phone:form.phone.value.trim()},moveIn:form.moveIn.value,budget:form.budget.value?Number(form.budget.value):null,date:form.tourDate.value,time:form.tourTime.value,note:form.notes.value.trim(),smsConsent:form.smsConsent.checked};
+  if(!request)request={...(SiteUtil.attribution?.()||{}),submissionId:"WEB-"+crypto.randomUUID(),website:form.website.value,contactConsent:true,floorplanId:id,lead:{firstName:form.firstName.value.trim(),lastName:form.lastName.value.trim(),email:form.email.value.trim(),phone:form.phone.value.trim()},moveIn:form.moveIn.value,budget:form.budget.value?Number(form.budget.value):null,date:form.tourDate.value,time:form.tourTime.value,note:form.notes.value.trim(),smsConsent:form.smsConsent.checked};
   inFlight=true;button.disabled=true;say("Saving your tour request…");
   // Freeze the request on first submission so retries cannot create duplicates.
   for(const f of form.querySelectorAll("input:not([type=hidden]),select,textarea"))f.disabled=true;
