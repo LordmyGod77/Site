@@ -154,8 +154,8 @@
   // Optional first-touch attribution. No personal data or browsing history in
   // this cookie, no third-party pixels and no tracking unless explicitly allowed.
   const AD_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(facebook|instagram|threads|linkedin|tiktok|metaAds|googleAds|marketplace)$/i;
-  const cookieVal=name=>document.cookie.split(";").map(v=>v.trim()).find(v=>v.startsWith(name+"="))?.slice(name.length+1)||"";
-  const putCookie=(name,value,age)=>{document.cookie=name+"="+value+"; Path=/; Max-Age="+age+"; SameSite=Lax; Secure";};
+  const cookieVal=name=>{try{return document.cookie.split(";").map(v=>v.trim()).find(v=>v.startsWith(name+"="))?.slice(name.length+1)||"";}catch{return "";}};
+  const putCookie=(name,value,age)=>{try{document.cookie=name+"="+value+"; Path=/; Max-Age="+age+"; SameSite=Lax; Secure";}catch{}};
   const incomingAd=()=>{const v=new URLSearchParams(location.search).get("ad")||"";return AD_RE.test(v)?v:"";};
   function attribution(){
     const v=cookieVal("ap_first_ad");
