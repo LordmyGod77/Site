@@ -33,7 +33,7 @@ function areaMap(x,{exact=false}={}){
   const bbox=[longitude-dlon,latitude-dlat,longitude+dlon,latitude+dlat].map(n=>n.toFixed(5)).join(",");
   const source="https://www.openstreetmap.org/export/embed.html?bbox="+encodeURIComponent(bbox)+"&layer=mapnik";
   const circle=exact?'<div class="ap-map-pin" aria-label="Exact verified location">📍</div>':'<div class="ap-map-circle" role="img" aria-label="Approximate four-mile radius, not a property address"></div>';
-  const caption=exact?"Exact property location · Authorized guest-card access only":"Approximate four-mile search area · center generalized for privacy, not a property pin";
+  const caption=exact?"Exact property location · Verified property request":"Approximate four-mile search area · center generalized for privacy, not a property pin";
   return '<div class="ap-map"><iframe loading="lazy" tabindex="-1" aria-hidden="true" referrerpolicy="no-referrer" title="Area map" src="'+esc()(source)+'"></iframe>'+circle+'<div class="ap-map-caption">'+caption+'</div></div>';
 }
 function approvedMedia(x){
@@ -124,7 +124,7 @@ function listingCard(x){
     areaMap(x)+(x.privacyContract==="anonymous-v1"&&x.areaMap?.latitude!=null&&x.areaMap?.longitude!=null&&Number.isFinite(Number(x.areaMap.latitude))&&Number.isFinite(Number(x.areaMap.longitude))?'<button class="ap-media-map-trigger" type="button" data-area-map="'+fid+'">Enlarge area map</button>':"")+
     '<div class="listing-actions"><a class="btn secondary" data-view-listing="'+fid+'" href="'+u(detail)+'">View floorplan</a>'+
     '<button class="btn primary tour-modal-trigger" type="button" data-floorplan-id="'+fid+'">Schedule tour</button>'+
-    '<a class="btn secondary" href="../custom-search/?help=assistance">Ask agent</a>'+
+    '<button class="btn secondary tour-modal-trigger" type="button" data-mode="interest" data-floorplan-id="'+fid+'">I’m interested in this property</button>'+
     (discoveryMode&&discovery()?.current()?'<button class="btn secondary" type="button" data-favorite="'+fid+'" aria-pressed="'+String(discovery().current().favorites.includes(x.floorplanId))+'">'+(discovery().current().favorites.includes(x.floorplanId)?'Saved ♥':'Save ♡')+'</button>':'')+
     '<button class="btn secondary share-listing" type="button" data-share-url="'+u(detail)+'">Share</button></div></div></article>';
 }
@@ -297,21 +297,26 @@ async function areaDialog(floorplanId){
   let d=document.getElementById("apAreaDialog");
   if(!d){d=document.createElement("dialog");d.id="apAreaDialog";d.className="ap-map-dialog";document.body.append(d);}
   const heading=SiteUtil.publicListingTitle(x);
-  const exactAvailable=false; // Private location disclosure awaits verified renter sign-in.
+  d.dataset.floorplanId=floorplanId;
   d.innerHTML='<button class="modal-close" type="button" aria-label="Close map">×</button><h2>'+esc()(heading)+'</h2>'+
-    '<p class="ap-entry-notice" id="apMapInfo">This is an approximate area, not a property pin. The exact address requires approved renter registration and guest-card processing; it is not available publicly.</p>'+areaMap(x);
+    '<p class="ap-entry-notice" id="apMapInfo">Approximate area. Confirm your email and request information about this property to see its exact address.</p>'+areaMap(x)+
+    '<button class="btn secondary" id="apMapInterest" type="button">I’m interested in this property</button>';
   d.querySelector(".modal-close").onclick=()=>d.close();
+  d.querySelector("#apMapInterest").onclick=()=>{d.close();SiteUtil.openTourModal(floorplanId,"interest");};
   if(!d.open)d.showModal();
-  if(exactAvailable){
-    try{
-      const data=await window.RenterPortal.privateDetail(floorplanId);
-      if(!d.open)return;
-      if(data?.coordinates&&Number.isFinite(Number(data.coordinates.latitude))&&Number.isFinite(Number(data.coordinates.longitude))){
-        d.querySelector(".ap-map").outerHTML=areaMap({...x,exactMap:data.coordinates},{exact:true});
-        d.querySelector("#apMapInfo").textContent=data.address||"Verified location";
-      }
-    }catch(_){d.querySelector("#apMapInfo").textContent="Exact location is unavailable right now. Showing the approximate area.";}
-  }
+  try{
+    const token=localStorage.getItem("ap_verified_session_v1");if(!token)return;
+    const endpoint=String(window.APARTMENT_SITE_CONFIG?.clientIntakeApiUrl||"").replace(/\/$/,"")+"/api/public/verify/property?floorplan-id="+encodeURIComponent(floorplanId);
+    const response=await fetch(endpoint,{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:AbortSignal.timeout(10000)});
+    if(!response.ok)return;const data=(await response.json()).details;
+    if(!data||!d.open||d.dataset.floorplanId!==floorplanId)return;
+    if(data.coordinates&&Number.isFinite(Number(data.coordinates.latitude))&&Number.isFinite(Number(data.coordinates.longitude))&&d.querySelector(".ap-map")){
+      d.querySelector(".ap-map").outerHTML=areaMap({...x,exactMap:data.coordinates},{exact:true});
+    }
+    d.querySelector("#apMapInfo").textContent=data.address||"Exact address unavailable; contact the agent.";
+    d.querySelector("h2").textContent=data.name||heading;
+    d.querySelector("#apMapInterest").hidden=true;
+  }catch{}
 }
 const helpCopy={
   q:["ZIP code","Choose a ZIP code from the searchable suggestions. Property names and exact addresses are intentionally hidden."],
@@ -370,7 +375,7 @@ document.addEventListener("click",async e=>{
     if(discoveryMode)document.getElementById("savedOnly").checked=false;visibleLimit=40;useApproximate=false;applyFilters();return;
   }
   const tour=e.target.closest(".tour-modal-trigger");
-  if(tour){SiteUtil.openTourModal(tour.dataset.floorplanId);return;}
+  if(tour){SiteUtil.openTourModal(tour.dataset.floorplanId,tour.dataset.mode||'tour');return;}
   const share=e.target.closest(".share-listing");
   if(share){const url=share.dataset.shareUrl;try{if(navigator.share)await navigator.share({title:"Apartment option",url});else await navigator.clipboard.writeText(url);}catch(_){}return;}
   const slide=e.target.closest("[data-media-step]");
@@ -420,3 +425,4 @@ document.addEventListener("DOMContentLoaded",()=>{
   }
   loadListings();
 });
+

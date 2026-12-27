@@ -66,12 +66,12 @@
       <a href="${escapeHtml(siteUrl("terms/"))}">Terms & Conditions</a>${iabsLink}${cnLink}</nav>
       <p>Pricing, availability, promotions and screening decisions are controlled by the housing provider. A tour request is not a confirmed booking.</p><a href="https://apartment-platform-owner.avrey-platform.workers.dev/media" rel="noopener noreferrer" aria-label="Private owner login for Advertising and Walkthrough Studio">Owner login · Advertising &amp; Walkthrough Studio</a></div></footer>`;
   }
-  function openTourModal(id){
+  function openTourModal(id,mode="tour"){
     if(!id)return;
     document.getElementById("siteTourDialog")?.remove();
     const d=document.createElement("dialog");d.id="siteTourDialog";d.className="tour-dialog";
-    const url=new URL(scheduleUrl(id));url.searchParams.set("embed","1");
-    d.innerHTML=`<div class="tour-dialog-head"><strong>Request apartment information & tour</strong><button type="button" class="modal-close" aria-label="Close request">✕</button></div><iframe title="Apartment information and tour request" src="${escapeHtml(url.href)}"></iframe>`;
+    const url=new URL(scheduleUrl(id));url.searchParams.set("embed","1");url.searchParams.set("mode",mode==="interest"?"interest":"tour");
+    d.innerHTML=`<div class="tour-dialog-head"><strong>${mode==="interest"?"Request property information":"Request a tour"}</strong><button type="button" class="modal-close" aria-label="Close request">✕</button></div><iframe title="Apartment information and tour request" src="${escapeHtml(url.href)}"></iframe>`;
     document.body.appendChild(d);
     d.querySelector(".modal-close").addEventListener("click",()=>d.close());
     d.addEventListener("close",()=>d.remove());
@@ -185,4 +185,5 @@
   document.addEventListener("DOMContentLoaded",()=>{renderShell();setupAttribution();});
   window.SiteUtil={escapeHtml,money,renderShell,siteUrl,scheduleUrl,listingPath,listingUrl,slugify,publicLocation,publicListingTitle,openTourModal,mountTurnstile,attribution,siteBase:SITE_BASE.href};
 })();
+
 
