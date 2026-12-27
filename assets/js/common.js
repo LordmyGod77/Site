@@ -66,12 +66,12 @@
       <a href="${escapeHtml(siteUrl("terms/"))}">Terms & Conditions</a>${iabsLink}${cnLink}</nav>
       <p>Pricing, availability, promotions and screening decisions are controlled by the housing provider. A tour request is not a confirmed booking.</p><a href="https://apartment-platform-owner.avrey-platform.workers.dev/media" rel="noopener noreferrer" aria-label="Private owner login for Advertising and Walkthrough Studio">Owner login · Advertising &amp; Walkthrough Studio</a></div></footer>`;
   }
-  function openTourModal(id){
+  function openTourModal(id,mode="tour"){
     if(!id)return;
     document.getElementById("siteTourDialog")?.remove();
     const d=document.createElement("dialog");d.id="siteTourDialog";d.className="tour-dialog";
-    const url=new URL(scheduleUrl(id));url.searchParams.set("embed","1");
-    d.innerHTML=`<div class="tour-dialog-head"><strong>Request apartment information & tour</strong><button type="button" class="modal-close" aria-label="Close request">✕</button></div><iframe title="Apartment information and tour request" src="${escapeHtml(url.href)}"></iframe>`;
+    const url=new URL(scheduleUrl(id));url.searchParams.set("embed","1");url.searchParams.set("mode",mode==="interest"?"interest":"tour");
+    d.innerHTML=`<div class="tour-dialog-head"><strong>${mode==="interest"?"Request property information":"Request a tour"}</strong><button type="button" class="modal-close" aria-label="Close request">✕</button></div><iframe title="Apartment information and tour request" src="${escapeHtml(url.href)}"></iframe>`;
     document.body.appendChild(d);
     d.querySelector(".modal-close").addEventListener("click",()=>d.close());
     d.addEventListener("close",()=>d.remove());
@@ -151,6 +151,39 @@
   // On-site query detail is available without unpublished static SEO pages.
   function listingUrl(listing){ return siteUrl("listings/?floorplan-id="+encodeURIComponent(String(listing?.floorplanId||""))); }
 
-  document.addEventListener("DOMContentLoaded",renderShell);
-  window.SiteUtil={escapeHtml,money,renderShell,siteUrl,scheduleUrl,listingPath,listingUrl,slugify,publicLocation,publicListingTitle,openTourModal,mountTurnstile,siteBase:SITE_BASE.href};
+  // Optional first-touch attribution. No personal data or browsing history in
+  // this cookie, no third-party pixels and no tracking unless explicitly allowed.
+  const AD_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(facebook|instagram|threads|linkedin|tiktok|metaAds|googleAds|marketplace)$/i;
+  const cookieVal=name=>{try{return document.cookie.split(";").map(v=>v.trim()).find(v=>v.startsWith(name+"="))?.slice(name.length+1)||"";}catch{return "";}};
+  const putCookie=(name,value,age)=>{try{document.cookie=name+"="+value+"; Path=/; Max-Age="+age+"; SameSite=Lax; Secure";}catch{}};
+  const incomingAd=()=>{const v=new URLSearchParams(location.search).get("ad")||"";return AD_RE.test(v)?v:"";};
+  function attribution(){
+    const v=cookieVal("ap_first_ad");
+    return cookieVal("ap_ad_choice")==="allow"&&AD_RE.test(v)?{attributionConsent:true,adRef:v}:{attributionConsent:false};
+  }
+  function rememberAd(){
+    if(cookieVal("ap_ad_choice")==="allow"&&!AD_RE.test(cookieVal("ap_first_ad"))&&incomingAd())putCookie("ap_first_ad",incomingAd(),7776000);
+  }
+  function adChoice(allow){
+    putCookie("ap_ad_choice",allow?"allow":"deny",7776000);
+    if(allow)rememberAd();else putCookie("ap_first_ad","",0);
+    document.getElementById("adAttributionNotice")?.remove();
+  }
+  function setupAttribution(){
+    rememberAd();
+    if(incomingAd()&&!cookieVal("ap_ad_choice")){
+      const panel=document.createElement("section");panel.id="adAttributionNotice";panel.className="panel";
+      panel.setAttribute("aria-label","Optional advertising attribution");
+      panel.innerHTML='<p>May we remember which apartment advertisement brought you here for up to 90 days? This helps measure tour requests, not your browsing activity. You can request a tour either way.</p><button type="button" class="btn" data-ad-allow>Allow attribution</button> <button type="button" class="btn" data-ad-deny>No thanks</button>';
+      const target=document.querySelector("main")||document.body;target.prepend(panel);
+      panel.querySelector("[data-ad-allow]").addEventListener("click",()=>adChoice(true));panel.querySelector("[data-ad-deny]").addEventListener("click",()=>adChoice(false));
+    }
+    for(const foot of document.querySelectorAll("[data-site-footer]")){
+      const b=document.createElement("button");b.type="button";b.className="btn";b.textContent="Clear ad attribution / opt out";b.addEventListener("click",()=>{adChoice(false);b.textContent="Ad attribution disabled";});foot.appendChild(b);
+    }
+  }
+  document.addEventListener("DOMContentLoaded",()=>{renderShell();setupAttribution();});
+  window.SiteUtil={escapeHtml,money,renderShell,siteUrl,scheduleUrl,listingPath,listingUrl,slugify,publicLocation,publicListingTitle,openTourModal,mountTurnstile,attribution,siteBase:SITE_BASE.href};
 })();
+
+
