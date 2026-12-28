@@ -124,7 +124,7 @@ function listingCard(x){
     areaMap(x)+(x.privacyContract==="anonymous-v1"&&x.areaMap?.latitude!=null&&x.areaMap?.longitude!=null&&Number.isFinite(Number(x.areaMap.latitude))&&Number.isFinite(Number(x.areaMap.longitude))?'<button class="ap-media-map-trigger" type="button" data-area-map="'+fid+'">Enlarge area map</button>':"")+
     '<div class="listing-actions"><a class="btn secondary" data-view-listing="'+fid+'" href="'+u(detail)+'">View floorplan</a>'+
     '<button class="btn primary tour-modal-trigger" type="button" data-floorplan-id="'+fid+'">Schedule tour</button>'+
-    '<button class="btn secondary tour-modal-trigger" type="button" data-mode="interest" data-floorplan-id="'+fid+'">I’m interested in this property</button>'+
+    '<button class="btn secondary tour-modal-trigger" type="button" data-mode="interest" data-floorplan-id="'+fid+'">Connect with property</button>'+
     (discoveryMode&&discovery()?.current()?'<button class="btn secondary" type="button" data-favorite="'+fid+'" aria-pressed="'+String(discovery().current().favorites.includes(x.floorplanId))+'">'+(discovery().current().favorites.includes(x.floorplanId)?'Saved ♥':'Save ♡')+'</button>':'')+
     '<button class="btn secondary share-listing" type="button" data-share-url="'+u(detail)+'">Share</button></div></div></article>';
 }
@@ -252,6 +252,7 @@ async function refreshDiscovery(append){
  try{const r=await discovery().listings({...discoveryParams(),page,limit:indexedMarket?40:24,cursor:append?discoveryCursor:null},controller.signal);if(controller.signal.aborted)return;
   const batch=(r.results||[]).filter(x=>x.privacyContract==="anonymous-v1"&&x.scrapeEligibility==="approved-media-v1"&&approvedMedia(x).length);
   if(append){const known=new Set(allListings.map(x=>x.floorplanId)),fresh=batch.filter(x=>!known.has(x.floorplanId));allListings.push(...fresh);grid.insertAdjacentHTML("beforeend",fresh.map(listingCard).join(""));}else{allListings=batch;grid.innerHTML=batch.length?batch.map(listingCard).join(""):'<div class="empty-state">No results for these filters. Clear a filter or <a href="../custom-search/">ask your locator</a> for more options.</div>';}
+  renderSearchMap(!append);
   discoveryPage=page;discoveryCursor=r.nextCursor||null;
   const location=document.getElementById("marketStatus");
   if(location)location.textContent=!indexedMarket?"":r.locationMode==="selected"?"Showing "+(r.marketLabel||"your selected market")+".":r.locationMode==="preferences"?"Starting near your remembered area"+(r.marketLabel?" · "+r.marketLabel:"")+".":r.locationMode==="approximate"?"Starting near your estimated IP location"+(r.marketLabel?" · "+r.marketLabel:"")+". Choose a city or ZIP to change markets.":r.locationMode==="default"?"Starting with available local Texas markets. Choose a city or ZIP to change markets.":"";
@@ -300,7 +301,7 @@ async function areaDialog(floorplanId){
   d.dataset.floorplanId=floorplanId;
   d.innerHTML='<button class="modal-close" type="button" aria-label="Close map">×</button><h2>'+esc()(heading)+'</h2>'+
     '<p class="ap-entry-notice" id="apMapInfo">Approximate area. Confirm your email and request information about this property to see its exact address.</p>'+areaMap(x)+
-    '<button class="btn secondary" id="apMapInterest" type="button">I’m interested in this property</button>';
+    '<button class="btn secondary" id="apMapInterest" type="button">Connect with property</button>';
   d.querySelector(".modal-close").onclick=()=>d.close();
   d.querySelector("#apMapInterest").onclick=()=>{d.close();SiteUtil.openTourModal(floorplanId,"interest");};
   if(!d.open)d.showModal();
@@ -403,7 +404,59 @@ document.addEventListener("click",async e=>{
   const map=e.target.closest("[data-area-map]");
   if(map){areaDialog(map.dataset.areaMap);return;}
 });
+// A public map never uses precise property coordinates. Cluster each coarse point,
+ // and use a keyed group from the discovery Worker to distinguish communities within it.
+let browseMap=null,browseMarkers=null,browseView="cards";
+function renderSearchMap(fit=false){
+ if(browseView!=="map")return;
+ const el=document.getElementById("browseMap"),note=document.getElementById("mapFallback");
+ if(!window.L){note.textContent="Map view unavailable. The list remains available.";return;}
+ if(!browseMap){
+  browseMap=L.map(el,{scrollWheelZoom:false,maxZoom:13}).setView([30.2,-97.8],9);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(browseMap);
+  browseMarkers=L.layerGroup().addTo(browseMap);fit=true;
+ }
+ browseMap.invalidateSize();browseMarkers.clearLayers();
+ const byPoint=new Map();
+ for(const row of allListings){
+  if(row.privacyContract!=="anonymous-v1")continue;
+  const lat=row.areaMap?.latitude,lon=row.areaMap?.longitude;
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)continue;
+  const key=lat.toFixed(4)+","+lon.toFixed(4);
+  if(!byPoint.has(key))byPoint.set(key,{lat,lon,groups:new Map(),count:0});
+  const cluster=byPoint.get(key),group=/^[a-f0-9]{32}$/.test(row.communityKey||"")?row.communityKey:"unknown:"+row.floorplanId;
+  if(!cluster.groups.has(group))cluster.groups.set(group,[]);cluster.groups.get(group).push(row);cluster.count++;
+ }
+ const points=[];
+ for(const cluster of byPoint.values()){
+  const pos=[cluster.lat,cluster.lon];points.push(pos);
+  const html='<span class="map-point">'+cluster.count+' '+(cluster.count===1?'option':'options')+'</span>';
+  const pin=L.marker(pos,{icon:L.divIcon({className:"browse-map-marker",html,iconSize:[90,30],iconAnchor:[45,15]}),title:cluster.count+" approximate apartment options"}).addTo(browseMarkers);
+  const popup=document.createElement("div"),heading=document.createElement("strong");heading.textContent=cluster.count+" apartment options near this area";popup.append(heading);
+  let groupNumber=0;
+  for(const [key,rows] of cluster.groups){
+   const group=document.createElement("div");group.className="map-group";const label=document.createElement("strong");label.textContent=key.startsWith("unknown:")?"Apartment option":"Community "+(++groupNumber);group.append(label);
+   for(const r of rows){const item=document.createElement("div");item.className="map-floor";const description=document.createElement("div");description.textContent=[r.beds===0?"Studio":r.beds!=null?r.beds+" bed":"",r.baths!=null?r.baths+" bath":"",r.sqft?r.sqft+" sq ft":"",r.baseRent!=null?SiteUtil.money(r.baseRent):"Rent on request"].filter(Boolean).join(" · ");item.append(description);
+    for(const [title,mode] of [["Connect with property","interest"],["Schedule tour","tour"]]){const b=document.createElement("button");b.className="btn secondary";b.type="button";b.textContent=title;b.onclick=ev=>{ev.stopPropagation();SiteUtil.openTourModal(r.floorplanId,mode);};item.append(b);}
+    group.append(item);
+   }popup.append(group);
+  }pin.bindPopup(popup,{maxWidth:320,maxHeight:340});
+ }
+ note.textContent=points.length?"":"No approximate map locations for the loaded results.";
+ if(fit&&points.length)browseMap.fitBounds(L.latLngBounds(points).pad(.15),{maxZoom:11,padding:[30,30]});
+}
+function setupBrowseViews(){
+ const toggle=document.getElementById("advancedToggle"),advanced=document.getElementById("advancedFilters");
+ toggle.onclick=()=>{advanced.hidden=!advanced.hidden;toggle.setAttribute("aria-expanded",String(!advanced.hidden));};
+ const host=document.getElementById("browseWorkspace"),panel=document.getElementById("mapPanel");
+ for(const button of document.querySelectorAll("[data-view-mode]"))button.onclick=()=>{
+  browseView=button.dataset.viewMode;host.dataset.view=browseView;panel.hidden=browseView!=="map";
+  for(const b of document.querySelectorAll("[data-view-mode]"))b.setAttribute("aria-pressed",String(b===button));
+  renderSearchMap(true);
+ };
+}
 document.addEventListener("DOMContentLoaded",()=>{
+  setupBrowseViews();
   let filterTimer=null;
   ["beds","maxRent","housingType","available","creditIssues","evictionIssues","affordable","guarantor","hasVideo","sortBy","pricedOnly"].forEach(id=>{
     const field=document.getElementById(id);
@@ -425,4 +478,5 @@ document.addEventListener("DOMContentLoaded",()=>{
   }
   loadListings();
 });
+
 
