@@ -472,6 +472,10 @@ document.addEventListener("DOMContentLoaded",()=>{
   document.getElementById("q").value=params.get("zip")||(/^\d{5}$/.test(initial)?initial:"");
   if(params.get("affordable")==="1")document.getElementById("affordable").checked=true;
   if(params.get("guarantor")==="1"&&document.getElementById("guarantor"))document.getElementById("guarantor").checked=true;
+  if(params.get("affordable")==="1"||params.get("guarantor")==="1"||params.get("secondChance")==="1"){
+    const advanced=document.getElementById("advancedFilters"),toggle=document.getElementById("advancedToggle");
+    advanced.hidden=false;toggle.setAttribute("aria-expanded","true");
+  }
   if(params.get("secondChance")==="1"){
     const disclaimer=document.querySelector(".search-disclaimer");
     if(disclaimer)disclaimer.prepend("Looking for second-chance options? Use the credit or eviction filters below. ");

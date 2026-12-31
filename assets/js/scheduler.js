@@ -10,7 +10,7 @@ document.addEventListener("DOMContentLoaded",async()=>{
  const title=kind==="interest"?"Connect with this property":"Schedule a tour";
  $("requestTitle").textContent=title;button.disabled=true;
  if(params.get("embed")==="1")document.documentElement.classList.add("embed-tour");
- for(const l of form.querySelectorAll(".tour-field")){show(l,kind==="tour");for(const input of l.querySelectorAll("input"))input.required=kind==="tour";}
+ for(const l of form.querySelectorAll(".tour-field")){show(l,kind==="tour");for(const input of l.querySelectorAll("input,select"))input.required=kind==="tour";}
  show(form.querySelector(".notes-field"),kind==="tour");
  const call=async(path,p,auth=false)=>{
   const r=await fetch(api+path,{method:p===undefined?"GET":"POST",cache:"no-store",headers:{...(p===undefined?{}:{"Content-Type":"application/json"}),...(auth&&session?{Authorization:"Bearer "+session}:{})},...(p===undefined?{}:{body:JSON.stringify(p)}),signal:AbortSignal.timeout(25000)});
@@ -89,6 +89,7 @@ document.addEventListener("DOMContentLoaded",async()=>{
  $("confirmInterest").onclick=()=>{if(!request)request=makeRequest();sendAction();};
  form.addEventListener("submit",async e=>{
   e.preventDefault();if(busy||completed||!form.reportValidity())return;
+  if(kind==="tour"&&window.ApartmentDateTime&&!window.ApartmentDateTime.validateTour(form,true))return;
   if(verified){request=request||makeRequest();await sendAction();return;}
   if(!form.turnstileToken.value){say("Complete the security check first.",true);return;}
   busy=true;button.disabled=true;
